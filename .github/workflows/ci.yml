@@ -33,9 +33,11 @@ jobs:
           enable-cache: true
           cache-dependency-glob: requirements-test.txt
       - name: Install dependencies
-        run: uv pip install -r requirements-test.txt
+        run: |
+          uv venv
+          uv pip install -r requirements-test.txt
       - name: Run tests
-        run: python -m pytest -q --cov --cov-report=term
+        run: .venv/bin/python -m pytest -q --cov --cov-report=term
 
   hassfest:
     name: Hassfest
