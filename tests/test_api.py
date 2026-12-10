@@ -8,11 +8,18 @@ from custom_components.ferroli_connect.const import APP_PREFIX, BASE_URL
 from .conftest import RAW_STATE, THERMOSTAT
 
 MQTT_TOKEN = {"user_slug": "u1", "app_code": "APP", "token": "mqtt-token"}
-MQTT_CONF = {"domain": "eu-mqtt.example", "ssl_port": 8883, "topic": {"2": {"TO_DEV": "/app2dev/{product_code}/{device_code}/{app_client_id}"}}}
+MQTT_CONF = {
+    "domain": "eu-mqtt.example",
+    "ssl_port": 8883,
+    "topic": {"2": {"TO_DEV": "/app2dev/{product_code}/{device_code}/{app_client_id}"}},
+}
 DEVICES = {
     "results": [
         {
-            "product_code": "PRODUCT", "device_code": "BOX123", "slug": "box-slug", "name": "Box",
+            "product_code": "PRODUCT",
+            "device_code": "BOX123",
+            "slug": "box-slug",
+            "name": "Box",
             "online": True,
             "child_devices": [
                 {"sdid": "0a1b2c3d", "name": "Sala", "version": "0000002e", "online": True},
@@ -80,7 +87,10 @@ async def test_send_is_spaced(hass):
     async def fake_sleep(s):
         sleeps.append(s)
 
-    with patch.object(api_mod, "_publish") as pub, patch.object(api_mod.asyncio, "sleep", fake_sleep):
+    with (
+        patch.object(api_mod, "_publish") as pub,
+        patch.object(api_mod.asyncio, "sleep", fake_sleep),
+    ):
         await api.send(THERMOSTAT, b"a")
         await api.send(THERMOSTAT, b"b")
     assert pub.call_count == 2
@@ -103,11 +113,16 @@ async def test_send_retries_once(hass, aioclient_mock):
     async def no_sleep(_):
         return None
 
-    with patch.object(api_mod, "_publish", side_effect=[TimeoutError("timed out"), None]) as pub, \
-            patch.object(api_mod.asyncio, "sleep", no_sleep):
+    with (
+        patch.object(api_mod, "_publish", side_effect=[TimeoutError("timed out"), None]) as pub,
+        patch.object(api_mod.asyncio, "sleep", no_sleep),
+    ):
         await api.send(THERMOSTAT, b"x")
     assert pub.call_count == 2
 
-    with patch.object(api_mod, "_publish", side_effect=TimeoutError("timed out")), \
-            patch.object(api_mod.asyncio, "sleep", no_sleep), pytest.raises(TimeoutError):
+    with (
+        patch.object(api_mod, "_publish", side_effect=TimeoutError("timed out")),
+        patch.object(api_mod.asyncio, "sleep", no_sleep),
+        pytest.raises(TimeoutError),
+    ):
         await api.send(THERMOSTAT, b"x")

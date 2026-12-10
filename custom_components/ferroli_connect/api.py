@@ -158,7 +158,7 @@ class FerroliApi:
                     try:
                         await loop.run_in_executor(None, _publish, info, thermostat, payload)
                         return
-                    except Exception as err:  # noqa: BLE001
+                    except Exception as err:
                         # Token may have expired, or the broker timed out (seen in
                         # practice): fetch fresh MQTT credentials and retry once.
                         self._mqtt = None

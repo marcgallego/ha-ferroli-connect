@@ -19,8 +19,9 @@ from .test_init import CREDS
 
 @pytest.fixture(autouse=True)
 def no_delay():
-    with patch("custom_components.ferroli_connect.entity.REFRESH_DELAY", 0), patch(
-        "custom_components.ferroli_connect.climate.REFRESH_DELAY", 0
+    with (
+        patch("custom_components.ferroli_connect.entity.REFRESH_DELAY", 0),
+        patch("custom_components.ferroli_connect.climate.REFRESH_DELAY", 0),
     ):
         yield
 
@@ -54,10 +55,26 @@ def test_parse_boiler():
 def test_parse_real_boiler():
     """Payload from a real boiler (OpenTherm, no pressure/return/flue/season)."""
     raw = {
-        "200F": "02", "200E": "00", "200D": "00", "200C": "01c2", "200B": "02bc",
-        "2009": "37", "2008": "14", "2007": "50", "2027": "0000", "2003": "0190",
-        "2025": "00", "2024": "5555aaaa", "2002": "01f7", "200A": "28", "2023": "01",
-        "2001": "023a", "2000": "021e", "2019": "00", "2014": "0a", "201A": "01",
+        "200F": "02",
+        "200E": "00",
+        "200D": "00",
+        "200C": "01c2",
+        "200B": "02bc",
+        "2009": "37",
+        "2008": "14",
+        "2007": "50",
+        "2027": "0000",
+        "2003": "0190",
+        "2025": "00",
+        "2024": "5555aaaa",
+        "2002": "01f7",
+        "200A": "28",
+        "2023": "01",
+        "2001": "023a",
+        "2000": "021e",
+        "2019": "00",
+        "2014": "0a",
+        "201A": "01",
     }
     b = protocol.parse_boiler(raw)
     assert b["heating_water_temp"] == 54.2 and b["heating_water_target"] == 70.0
@@ -78,7 +95,7 @@ def test_parse_boiler_defaults():
 
 def test_boiler_packets():
     pkt = protocol.set_dhw_temp(52)
-    assert pkt[22:] == bytes.fromhex("2003" "0002" "0208" "2024" "0004" "5555aaaa")
+    assert pkt[22:] == bytes.fromhex("200300020208202400045555aaaa")
     assert protocol.set_heating_water_temp(65)[22:26] == bytes.fromhex("200b0002")
     assert protocol.set_season(0)[22:27] == bytes.fromhex("2018000100")
 

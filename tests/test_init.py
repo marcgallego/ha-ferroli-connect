@@ -7,13 +7,15 @@ from homeassistant import config_entries
 from homeassistant.components.climate import (
     ATTR_HVAC_ACTION,
     ATTR_HVAC_MODE,
-    DOMAIN as CLIMATE,
     SERVICE_SET_HVAC_MODE,
     SERVICE_SET_TEMPERATURE,
     SERVICE_TURN_OFF,
     SERVICE_TURN_ON,
     HVACAction,
     HVACMode,
+)
+from homeassistant.components.climate import (
+    DOMAIN as CLIMATE,
 )
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import ATTR_ENTITY_ID, ATTR_TEMPERATURE, CONF_PASSWORD, CONF_USERNAME
@@ -49,7 +51,9 @@ def _sent(api) -> list[bytes]:
 
 # ------------------------------------------------------------------ config flow
 async def test_config_flow_ok(hass, fake_api):
-    r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    r = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
     assert r["type"] is FlowResultType.FORM
     r = await hass.config_entries.flow.async_configure(r["flow_id"], CREDS)
     assert r["type"] is FlowResultType.CREATE_ENTRY
@@ -65,7 +69,9 @@ async def test_config_flow_ok(hass, fake_api):
 )
 async def test_config_flow_errors(hass, fake_api, patch_attr, exc, error):
     getattr(fake_api, patch_attr).side_effect = exc
-    r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    r = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
     r = await hass.config_entries.flow.async_configure(r["flow_id"], CREDS)
     assert r["type"] is FlowResultType.FORM
     assert r["errors"] == {"base": error}
@@ -73,14 +79,18 @@ async def test_config_flow_errors(hass, fake_api, patch_attr, exc, error):
 
 async def test_config_flow_no_devices(hass, fake_api):
     fake_api.get_thermostats.return_value = []
-    r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    r = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
     r = await hass.config_entries.flow.async_configure(r["flow_id"], CREDS)
     assert r["errors"] == {"base": "no_devices"}
 
 
 async def test_config_flow_duplicate(hass, fake_api):
     await _setup(hass)
-    r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    r = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
     r = await hass.config_entries.flow.async_configure(r["flow_id"], CREDS)
     assert r["type"] is FlowResultType.ABORT
     assert r["reason"] == "already_configured"
@@ -165,7 +175,9 @@ async def test_unavailable_when_cloud_fails(hass, fake_api):
 
 # ------------------------------------------------------------------ climate commands
 async def _call(hass, service, **data):
-    await hass.services.async_call(CLIMATE, service, {ATTR_ENTITY_ID: ENTITY, **data}, blocking=True)
+    await hass.services.async_call(
+        CLIMATE, service, {ATTR_ENTITY_ID: ENTITY, **data}, blocking=True
+    )
     await hass.async_block_till_done()
 
 

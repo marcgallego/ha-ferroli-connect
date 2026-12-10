@@ -12,17 +12,40 @@ from custom_components.ferroli_connect.protocol import parse_boiler, parse_therm
 
 # Real payload captured from the user's thermostat (identifiers anonymised).
 RAW_STATE = {
-    "1000": "00be", "1001": "00d2", "1002": "0000", "1003": "0000", "1004": "00c8",
-    "1009": "01", "100F": "01", "1010": "00d2", "1016": "00", "1017": "00d2",
-    "1039": "0078", "200C": "01cc", "0013": "00",
+    "1000": "00be",
+    "1001": "00d2",
+    "1002": "0000",
+    "1003": "0000",
+    "1004": "00c8",
+    "1009": "01",
+    "100F": "01",
+    "1010": "00d2",
+    "1016": "00",
+    "1017": "00d2",
+    "1039": "0078",
+    "200C": "01cc",
+    "0013": "00",
 }
 
 # Boiler payload (typical values; field codes from the app's BoilerMessage)
 RAW_BOILER = {
-    "2000": "0258", "200B": "02bc", "2006": "55", "2008": "1e",
-    "2002": "01e0", "2003": "01f4", "2009": "3c", "200A": "19",
-    "2023": "2d", "2019": "0f", "201A": "01", "2028": "0262", "2027": "0208",
-    "2018": "01", "2014": "02", "200E": "00", "2025": "0320",
+    "2000": "0258",
+    "200B": "02bc",
+    "2006": "55",
+    "2008": "1e",
+    "2002": "01e0",
+    "2003": "01f4",
+    "2009": "3c",
+    "200A": "19",
+    "2023": "2d",
+    "2019": "0f",
+    "201A": "01",
+    "2028": "0262",
+    "2027": "0208",
+    "2018": "01",
+    "2014": "02",
+    "200E": "00",
+    "2025": "0320",
 }
 
 THERMOSTAT = Thermostat(
@@ -82,8 +105,9 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 def fake_api():
     """Patch FerroliApi with an in-memory fake that records sent packets."""
     state = parse_thermostat(dict(RAW_STATE))
-    with patch("custom_components.ferroli_connect.FerroliApi", autospec=True) as cls, patch(
-        "custom_components.ferroli_connect.config_flow.FerroliApi", new=cls
+    with (
+        patch("custom_components.ferroli_connect.FerroliApi", autospec=True) as cls,
+        patch("custom_components.ferroli_connect.config_flow.FerroliApi", new=cls),
     ):
         api = cls.return_value
         api.login = AsyncMock()

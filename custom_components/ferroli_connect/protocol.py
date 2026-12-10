@@ -47,7 +47,7 @@ def _msg(flag: int, data: bytes) -> bytes:
 
 
 def _temp(value: float) -> bytes:
-    return struct.pack(">H", int(round(value * 10)) & 0xFFFF)
+    return struct.pack(">H", round(value * 10) & 0xFFFF)
 
 
 def _byte(value: int) -> bytes:

@@ -34,13 +34,16 @@ for name in ("const", "protocol", "api"):
     spec.loader.exec_module(mod)
 
 import aiohttp  # noqa: E402
-
 from ferroli_connect import protocol  # noqa: E402
 from ferroli_connect.api import FerroliApi, FerroliAuthError  # noqa: E402
 from ferroli_connect.const import MODE_AUTO, MODE_MANUAL, MODE_OFF  # noqa: E402
 
 MODES = {"auto": MODE_AUTO, "heat": MODE_MANUAL, "off": MODE_OFF}
-SEASONS = {"summer": protocol.SEASON_SUMMER, "winter": protocol.SEASON_WINTER, "off": protocol.SEASON_OFF}
+SEASONS = {
+    "summer": protocol.SEASON_SUMMER,
+    "winter": protocol.SEASON_WINTER,
+    "off": protocol.SEASON_OFF,
+}
 
 
 def load_env(path: Path) -> None:
@@ -79,7 +82,9 @@ async def main(args: argparse.Namespace) -> int:
             return 1
 
         for t in thermostats:
-            print(f"\n— {t.name}  (versió {t.version}, nou firmware={t.new_firmware}, online={t.online})")
+            print(
+                f"\n— {t.name}  (versió {t.version}, nou firmware={t.new_firmware}, online={t.online})"
+            )
             state = await api.get_thermostat_state(t)
             raw = state.pop("raw")
             for k, v in state.items():
@@ -107,7 +112,7 @@ async def main(args: argparse.Namespace) -> int:
                 code |= await run_boiler(api, t, boiler)
             return code
         if args.heat_water is not None or args.dhw is not None or args.season:
-            print(f"\nEnviant ordres a la caldera...")
+            print("\nEnviant ordres a la caldera...")
             if args.heat_water is not None:
                 await api.send(t, protocol.set_heating_water_temp(args.heat_water))
                 print(f"✅ Consigna aigua calefacció {args.heat_water} enviada")
@@ -144,7 +149,14 @@ async def main(args: argparse.Namespace) -> int:
             await asyncio.sleep(10)
             state = await api.get_thermostat_state(t)
             state.pop("raw")
-            for k in ("mode", "target_temp", "manual_temp", "override", "override_temp", "frost_temp"):
+            for k in (
+                "mode",
+                "target_temp",
+                "manual_temp",
+                "override",
+                "override_temp",
+                "frost_temp",
+            ):
                 print(f"   {k:16} {state[k]}")
     return 0
 
@@ -162,7 +174,10 @@ async def wait_for(api: FerroliApi, t, check, timeout: float = 40) -> dict:
 async def run_all(api: FerroliApi, t) -> int:
     """Prova totes les ordres i torna el termostat a l'estat inicial."""
     s0 = await api.get_thermostat_state(t)
-    initial = {k: s0[k] for k in ("mode", "manual_temp", "comfort_temp", "override", "override_temp", "frost_temp")}
+    initial = {
+        k: s0[k]
+        for k in ("mode", "manual_temp", "comfort_temp", "override", "override_temp", "frost_temp")
+    }
     print(f"\n=== Proves completes a «{t.name}»")
     print(f"Estat inicial: {initial}")
     results: list[tuple[str, bool, str]] = []
@@ -200,31 +215,64 @@ async def run_all(api: FerroliApi, t) -> int:
             print(f"❌ {'Re-login amb token caducat':45} {err!r}")
 
         # 2. Mode manual + temperatura manual
-        await step("Mode manual (heat)", [protocol.set_mode(sdid, MODE_MANUAL)],
-                   lambda s: s["mode"] == MODE_MANUAL, ("mode",))
-        await step(f"Temperatura manual {test_manual}", [protocol.set_manual_temp(sdid, test_manual, nf)],
-                   lambda s: s[manual_key] == test_manual, ("mode", manual_key, "target_temp"))
+        await step(
+            "Mode manual (heat)",
+            [protocol.set_mode(sdid, MODE_MANUAL)],
+            lambda s: s["mode"] == MODE_MANUAL,
+            ("mode",),
+        )
+        await step(
+            f"Temperatura manual {test_manual}",
+            [protocol.set_manual_temp(sdid, test_manual, nf)],
+            lambda s: s[manual_key] == test_manual,
+            ("mode", manual_key, "target_temp"),
+        )
 
         # 3. Mode auto + override temporal
-        await step("Mode auto (programa)", [protocol.set_mode(sdid, MODE_AUTO)],
-                   lambda s: s["mode"] == MODE_AUTO, ("mode", "target_temp"))
-        await step(f"Override temporal {test_override}",
-                   [protocol.set_override_state(sdid, True), protocol.set_override_temp(sdid, test_override)],
-                   lambda s: s["override"] and s["override_temp"] == test_override,
-                   ("override", "override_temp", "target_temp"))
-        await step("Cancel·lar override", [protocol.set_override_state(sdid, False)],
-                   lambda s: not s["override"], ("override", "target_temp"))
+        await step(
+            "Mode auto (programa)",
+            [protocol.set_mode(sdid, MODE_AUTO)],
+            lambda s: s["mode"] == MODE_AUTO,
+            ("mode", "target_temp"),
+        )
+        await step(
+            f"Override temporal {test_override}",
+            [
+                protocol.set_override_state(sdid, True),
+                protocol.set_override_temp(sdid, test_override),
+            ],
+            lambda s: s["override"] and s["override_temp"] == test_override,
+            ("override", "override_temp", "target_temp"),
+        )
+        await step(
+            "Cancel·lar override",
+            [protocol.set_override_state(sdid, False)],
+            lambda s: not s["override"],
+            ("override", "target_temp"),
+        )
 
         # 4. Mode off + temperatura antigel
-        await step("Mode off (antigel)", [protocol.set_mode(sdid, MODE_OFF)],
-                   lambda s: s["mode"] == MODE_OFF, ("mode", "heating"))
-        await step(f"Temperatura antigel {test_frost}", [protocol.set_frost_temp(sdid, test_frost)],
-                   lambda s: s["frost_temp"] == test_frost, ("frost_temp",))
+        await step(
+            "Mode off (antigel)",
+            [protocol.set_mode(sdid, MODE_OFF)],
+            lambda s: s["mode"] == MODE_OFF,
+            ("mode", "heating"),
+        )
+        await step(
+            f"Temperatura antigel {test_frost}",
+            [protocol.set_frost_temp(sdid, test_frost)],
+            lambda s: s["frost_temp"] == test_frost,
+            ("frost_temp",),
+        )
 
         # 5. Reconnexió MQTT amb credencials noves
         api._mqtt = None
-        await step(f"Restaurar antigel {base_frost} (MQTT nou)", [protocol.set_frost_temp(sdid, base_frost)],
-                   lambda s: s["frost_temp"] == base_frost, ("frost_temp",))
+        await step(
+            f"Restaurar antigel {base_frost} (MQTT nou)",
+            [protocol.set_frost_temp(sdid, base_frost)],
+            lambda s: s["frost_temp"] == base_frost,
+            ("frost_temp",),
+        )
     finally:
         # 6. Restaurar l'estat inicial
         print("\nRestaurant l'estat inicial...")
@@ -234,7 +282,9 @@ async def run_all(api: FerroliApi, t) -> int:
             if initial["mode"] == MODE_AUTO and initial["override"]:
                 await api.send(t, protocol.set_override_state(sdid, True))
                 await api.send(t, protocol.set_override_temp(sdid, initial["override_temp"]))
-            st = await wait_for(api, t, lambda s: s["mode"] == initial["mode"] and s[manual_key] == base_manual)
+            st = await wait_for(
+                api, t, lambda s: s["mode"] == initial["mode"] and s[manual_key] == base_manual
+            )
             final = {k: st[k] for k in initial}
             restored = final["mode"] == initial["mode"] and final[manual_key] == base_manual
             print(f"{'✅' if restored else '⚠️ '} Estat final:  {final}")
@@ -248,7 +298,7 @@ async def run_all(api: FerroliApi, t) -> int:
 
 async def run_boiler(api: FerroliApi, t, b0: dict) -> int:
     """Prova les consignes d'aigua i el mode estacional de la caldera, i les restaura."""
-    print(f"\n=== Proves de la caldera")
+    print("\n=== Proves de la caldera")
     results: list[bool] = []
 
     async def step(name, payload, check, show):
@@ -269,16 +319,32 @@ async def run_boiler(api: FerroliApi, t, b0: dict) -> int:
     try:
         if hw0 is not None:
             v = other(hw0, b0["heating_water_min"], b0["heating_water_max"])
-            await step(f"Consigna aigua calefacció {v}", protocol.set_heating_water_temp(v),
-                       lambda s: s["heating_water_target"] == v, ("heating_water_target",))
+            await step(
+                f"Consigna aigua calefacció {v}",
+                protocol.set_heating_water_temp(v),
+                lambda s: s["heating_water_target"] == v,
+                ("heating_water_target",),
+            )
         if dhw0 is not None:
             v2 = other(dhw0, b0["dhw_min"], b0["dhw_max"])
-            await step(f"Consigna aigua calenta {v2}", protocol.set_dhw_temp(v2),
-                       lambda s: s["dhw_target"] == v2, ("dhw_target",))
+            await step(
+                f"Consigna aigua calenta {v2}",
+                protocol.set_dhw_temp(v2),
+                lambda s: s["dhw_target"] == v2,
+                ("dhw_target",),
+            )
         if season0 is not None:
-            s2 = protocol.SEASON_SUMMER if season0 != protocol.SEASON_SUMMER else protocol.SEASON_WINTER
-            await step(f"Mode estacional {s2}", protocol.set_season(s2),
-                       lambda s: s["season"] == s2, ("season",))
+            s2 = (
+                protocol.SEASON_SUMMER
+                if season0 != protocol.SEASON_SUMMER
+                else protocol.SEASON_WINTER
+            )
+            await step(
+                f"Mode estacional {s2}",
+                protocol.set_season(s2),
+                lambda s: s["season"] == s2,
+                ("season",),
+            )
     finally:
         print("\nRestaurant la caldera...")
         try:
@@ -288,10 +354,19 @@ async def run_boiler(api: FerroliApi, t, b0: dict) -> int:
                 await api.send(t, protocol.set_heating_water_temp(hw0))
             if dhw0 is not None:
                 await api.send(t, protocol.set_dhw_temp(dhw0))
-            st = await wait_for_boiler(api, t, lambda s: (s["season"], s["heating_water_target"], s["dhw_target"]) == (season0, hw0, dhw0))
+            st = await wait_for_boiler(
+                api,
+                t,
+                lambda s: (
+                    (s["season"], s["heating_water_target"], s["dhw_target"])
+                    == (season0, hw0, dhw0)
+                ),
+            )
             final = (st["season"], st["heating_water_target"], st["dhw_target"])
             restored = final == (season0, hw0, dhw0)
-            print(f"{'✅' if restored else '⚠️ '} Final (mode, calefacció, aigua calenta): {final}  inicial: {(season0, hw0, dhw0)}")
+            print(
+                f"{'✅' if restored else '⚠️ '} Final (mode, calefacció, aigua calenta): {final}  inicial: {(season0, hw0, dhw0)}"
+            )
         except Exception as err:  # noqa: BLE001
             print(f"❌ No s'ha pogut restaurar la caldera: {err!r}  — revisa-la a l'app!")
     print(f"Resultat caldera: {sum(results)}/{len(results)} proves correctes")

@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 import voluptuous as vol
-
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -40,7 +39,5 @@ class FerroliConfigFlow(ConfigFlow, domain=DOMAIN):
                 if not thermostats:
                     errors["base"] = "no_devices"
                 else:
-                    return self.async_create_entry(
-                        title=user_input[CONF_USERNAME], data=user_input
-                    )
+                    return self.async_create_entry(title=user_input[CONF_USERNAME], data=user_input)
         return self.async_show_form(step_id="user", data_schema=SCHEMA, errors=errors)
