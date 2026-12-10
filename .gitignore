@@ -8,6 +8,8 @@ CONNECT/
 # Entorns i cache
 .venv/
 .venv-test/
+.venv-test-*/
 __pycache__/
 .pytest_cache/
+.coverage
 .DS_Store

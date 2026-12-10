@@ -64,7 +64,7 @@ Reverse engineered from the Android app:
 # Integration tests against a simulated cloud (no account needed)
 uv venv --python 3.14 .venv-test
 uv pip install --python .venv-test/bin/python -r requirements-test.txt
-.venv-test/bin/python -m pytest -q
+.venv-test/bin/python -m pytest -q --cov   # fails below 90 % coverage
 ```
 
 Testing against a real thermostat, without Home Assistant. Credentials are read from `.env`
@@ -85,6 +85,25 @@ logger:
   logs:
     custom_components.ferroli_connect: debug
 ```
+
+## Contributing
+
+Commits must follow [Conventional Commits](https://www.conventionalcommits.org/)
+(`feat: …`, `fix(climate): …`, `docs: …`, `feat!: …` for breaking changes). CI rejects
+anything else, and the PR title must follow it too since it becomes the squash-merge message.
+
+Set up the git hooks once (lint, format and commit-message checks run locally):
+
+```bash
+uv pip install --python .venv-test/bin/python pre-commit
+.venv-test/bin/pre-commit install
+```
+
+Releases are automated with [release-please](https://github.com/googleapis/release-please):
+every push to `main` updates a release PR that bumps the version in `manifest.json`, writes
+`CHANGELOG.md` from the commit messages, and, once merged, tags `vX.Y.Z` and publishes the
+GitHub release that HACS installs. `feat` bumps the minor version, `fix` the patch (while
+below 1.0, breaking changes bump the minor). Don't edit versions or tags by hand.
 
 ## License
 

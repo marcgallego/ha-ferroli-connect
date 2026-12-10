@@ -1,0 +1,24 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      # Opens/updates a release PR from conventional commits; merging it bumps
+      # manifest.json + pyproject.toml, updates CHANGELOG.md, tags vX.Y.Z and
+      # publishes the GitHub release that HACS picks up.
+      # Optional RELEASE_PLEASE_TOKEN (fine-grained PAT) lets CI run on the
+      # release PR; with the default GITHUB_TOKEN it does not.
+      - uses: googleapis/release-please-action@v5
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
