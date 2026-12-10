@@ -1,0 +1,17 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Ferroli CONNECT",
+        "description": "Credencials de l'app mòbil Ferroli CONNECT.",
+        "data": {"username": "Correu / usuari", "password": "Contrasenya"}
+      }
+    },
+    "error": {
+      "invalid_auth": "Usuari o contrasenya incorrectes.",
+      "cannot_connect": "No s'ha pogut connectar amb el núvol de Ferroli.",
+      "no_devices": "No s'ha trobat cap termostat en aquest compte."
+    },
+    "abort": {"already_configured": "Aquest compte ja està configurat."}
+  }
+}

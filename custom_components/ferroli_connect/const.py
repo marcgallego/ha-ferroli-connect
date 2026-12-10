@@ -1,0 +1,23 @@
+"""Constants for the Ferroli CONNECT integration."""
+
+DOMAIN = "ferroli_connect"
+
+# Values taken from the official Ferroli CONNECT Android app (Topband cloud, EU).
+BASE_URL = "https://eu-api.topband-cloud.com/"
+APP_SLUG = "d970e7bd-35f6-46ee-8943-c32c77bc67aa"
+APP_PREFIX = "apps/topiot_ferroli_temperature_controller"
+
+SCAN_INTERVAL_SECONDS = 60
+
+# Seconds between two MQTT commands; the WiFi box drops packets sent closer together.
+MIN_SEND_INTERVAL = 5.0
+
+# Thermostat work modes (message flag 0x100F)
+MODE_AUTO = 0
+MODE_MANUAL = 1
+MODE_HOLIDAY = 2
+MODE_PARTY = 3
+MODE_OFF = 4
+
+# Firmware versions (hex) >= this use "manual temp" instead of "comfort temp"
+NEW_WIFI_VERSION = 42

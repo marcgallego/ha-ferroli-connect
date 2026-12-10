@@ -1,0 +1,16 @@
+{
+  "domain": "ferroli_connect",
+  "name": "Ferroli CONNECT",
+  "codeowners": [
+    "@marcgallego"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/marcgallego/ha-ferroli-connect",
+  "integration_type": "hub",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/marcgallego/ha-ferroli-connect/issues",
+  "requirements": [
+    "paho-mqtt>=1.6.1"
+  ],
+  "version": "0.1.0"
+}

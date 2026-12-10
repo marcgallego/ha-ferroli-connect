@@ -1,0 +1,181 @@
+"""Climate entity for Ferroli CONNECT thermostats."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+from homeassistant.components.climate import (
+    ClimateEntity,
+    ClimateEntityFeature,
+    HVACAction,
+    HVACMode,
+)
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+from . import protocol
+from .api import Thermostat
+from .const import DOMAIN, MODE_AUTO, MODE_HOLIDAY, MODE_MANUAL, MODE_OFF, MODE_PARTY
+from .coordinator import FerroliCoordinator
+
+MODE_TO_HVAC = {
+    MODE_AUTO: HVACMode.AUTO,
+    MODE_MANUAL: HVACMode.HEAT,
+    MODE_OFF: HVACMode.OFF,
+    MODE_HOLIDAY: HVACMode.AUTO,
+    MODE_PARTY: HVACMode.AUTO,
+}
+HVAC_TO_MODE = {HVACMode.AUTO: MODE_AUTO, HVACMode.HEAT: MODE_MANUAL, HVACMode.OFF: MODE_OFF}
+MODE_NAMES = {0: "auto", 1: "manual", 2: "holiday", 3: "party", 4: "off", 5: "dhw"}
+
+# The cloud needs a few seconds before thermostat_points reflects a command.
+REFRESH_DELAY = 8
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+) -> None:
+    coordinator: FerroliCoordinator = hass.data[DOMAIN][entry.entry_id]
+    async_add_entities(
+        FerroliClimate(coordinator, t) for t in coordinator.thermostats.values()
+    )
+
+
+class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
+    """A Ferroli room thermostat."""
+
+    _attr_has_entity_name = True
+    _attr_name = None
+    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_target_temperature_step = 0.5
+    _attr_hvac_modes = [HVACMode.AUTO, HVACMode.HEAT, HVACMode.OFF]
+    _attr_supported_features = (
+        ClimateEntityFeature.TARGET_TEMPERATURE
+        | ClimateEntityFeature.TURN_ON
+        | ClimateEntityFeature.TURN_OFF
+    )
+
+    def __init__(self, coordinator: FerroliCoordinator, thermostat: Thermostat) -> None:
+        super().__init__(coordinator)
+        self._thermostat = thermostat
+        self._attr_unique_id = thermostat.unique_id
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, thermostat.unique_id)},
+            name=thermostat.name,
+            manufacturer="Ferroli",
+            model="CONNECT thermostat",
+            sw_version=thermostat.version,
+        )
+
+    # ----------------------------------------------------------------- state
+    @property
+    def _state(self) -> dict:
+        return (self.coordinator.data or {}).get(self._thermostat.unique_id, {})
+
+    @property
+    def available(self) -> bool:
+        return super().available and bool(self._state)
+
+    @property
+    def current_temperature(self) -> float | None:
+        return self._state.get("current_temp")
+
+    @property
+    def hvac_mode(self) -> HVACMode | None:
+        return MODE_TO_HVAC.get(self._state.get("mode"))
+
+    @property
+    def hvac_action(self) -> HVACAction | None:
+        if self._state.get("mode") == MODE_OFF:
+            return HVACAction.OFF
+        return HVACAction.HEATING if self._state.get("heating") else HVACAction.IDLE
+
+    @property
+    def target_temperature(self) -> float | None:
+        s = self._state
+        mode = s.get("mode")
+        if mode == MODE_MANUAL:
+            if self._thermostat.new_firmware:
+                return s.get("manual_temp")
+            return s.get("comfort_temp")
+        if mode == MODE_AUTO and s.get("override"):
+            return s.get("override_temp")
+        if mode == MODE_OFF:
+            return s.get("frost_temp")
+        return s.get("target_temp")
+
+    @property
+    def min_temp(self) -> float:
+        value = self._state.get("target_temp_min")
+        return value if value and 3 <= value <= 20 else 5.0
+
+    @property
+    def max_temp(self) -> float:
+        value = self._state.get("target_temp_max")
+        return value if value and 20 <= value <= 40 else 35.0
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        s = self._state
+        return {
+            "ferroli_mode": MODE_NAMES.get(s.get("mode"), s.get("mode")),
+            "override": s.get("override"),
+            "outside_temperature": s.get("outside_temp"),
+            "low_battery": s.get("low_battery"),
+        }
+
+    # -------------------------------------------------------------- commands
+    async def _send(self, payload: bytes, **optimistic: Any) -> None:
+        await self.coordinator.api.send(self._thermostat, payload)
+        if optimistic and self.coordinator.data is not None:
+            self._state.update(optimistic)
+            self.async_write_ha_state()
+        self.hass.async_create_task(self._delayed_refresh())
+
+    async def _delayed_refresh(self) -> None:
+        await asyncio.sleep(REFRESH_DELAY)
+        await self.coordinator.async_request_refresh()
+
+    async def async_set_temperature(self, **kwargs: Any) -> None:
+        temp = kwargs.get(ATTR_TEMPERATURE)
+        if temp is None:
+            return
+        sdid = self._thermostat.sdid
+        mode = self._state.get("mode")
+        if mode == MODE_MANUAL:
+            key = "manual_temp" if self._thermostat.new_firmware else "comfort_temp"
+            await self._send(
+                protocol.set_manual_temp(sdid, temp, self._thermostat.new_firmware),
+                **{key: temp},
+            )
+        elif mode == MODE_OFF:
+            await self._send(protocol.set_frost_temp(sdid, temp), frost_temp=temp)
+        else:
+            # Auto (programme): temporary override, sent as two packets exactly
+            # like the official app does.
+            if not self._state.get("override"):
+                await self.coordinator.api.send(
+                    self._thermostat, protocol.set_override_state(sdid, True)
+                )
+            await self._send(
+                protocol.set_override_temp(sdid, temp), override=True, override_temp=temp
+            )
+
+    async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
+        mode = HVAC_TO_MODE[hvac_mode]
+        await self._send(protocol.set_mode(self._thermostat.sdid, mode), mode=mode)
+
+    async def async_turn_on(self) -> None:
+        await self.async_set_hvac_mode(HVACMode.AUTO)
+
+    async def async_turn_off(self) -> None:
+        await self.async_set_hvac_mode(HVACMode.OFF)
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self.async_write_ha_state()

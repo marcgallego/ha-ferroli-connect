@@ -1,0 +1,226 @@
+"""Prova la integració Ferroli CONNECT sense Home Assistant.
+
+Ús:
+    .venv/bin/python tools/test_connection.py                 # només lectura
+    .venv/bin/python tools/test_connection.py --temp 20.5     # canvia la temperatura
+    .venv/bin/python tools/test_connection.py --mode heat     # auto | heat | off
+
+Les credencials es llegeixen del fitxer .env de l'arrel del projecte
+(FERROLI_USER / FERROLI_PASSWORD). Si hi falten, es demanen per teclat.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import getpass
+import importlib.util
+import json
+import logging
+import os
+import sys
+import types
+from pathlib import Path
+
+# Carrega api.py/protocol.py/const.py sense importar __init__.py (que necessita Home Assistant)
+PKG_DIR = Path(__file__).resolve().parent.parent / "custom_components" / "ferroli_connect"
+pkg = types.ModuleType("ferroli_connect")
+pkg.__path__ = [str(PKG_DIR)]
+sys.modules["ferroli_connect"] = pkg
+for name in ("const", "protocol", "api"):
+    spec = importlib.util.spec_from_file_location(f"ferroli_connect.{name}", PKG_DIR / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+
+import aiohttp  # noqa: E402
+
+from ferroli_connect import protocol  # noqa: E402
+from ferroli_connect.api import FerroliApi, FerroliAuthError  # noqa: E402
+from ferroli_connect.const import MODE_AUTO, MODE_MANUAL, MODE_OFF  # noqa: E402
+
+MODES = {"auto": MODE_AUTO, "heat": MODE_MANUAL, "off": MODE_OFF}
+
+
+def load_env(path: Path) -> None:
+    """Llegeix KEY=valor d'un .env (sense sobreescriure variables ja definides)."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if value:
+            os.environ.setdefault(key.strip(), value)
+
+
+async def main(args: argparse.Namespace) -> int:
+    load_env(Path(__file__).resolve().parent.parent / ".env")
+    user = os.environ.get("FERROLI_USER") or input("Usuari Ferroli CONNECT: ").strip()
+    password = os.environ.get("FERROLI_PASSWORD") or getpass.getpass("Contrasenya: ")
+
+    async with aiohttp.ClientSession() as session:
+        api = FerroliApi(session, user, password)
+        try:
+            await api.login()
+        except FerroliAuthError as err:
+            print(f"❌ Login incorrecte: {err}")
+            return 1
+        print("✅ Login correcte")
+
+        thermostats = await api.get_thermostats()
+        print(f"✅ {len(thermostats)} termostat(s) trobat(s)")
+        if not thermostats:
+            return 1
+
+        for t in thermostats:
+            print(f"\n— {t.name}  (versió {t.version}, nou firmware={t.new_firmware}, online={t.online})")
+            state = await api.get_thermostat_state(t)
+            raw = state.pop("raw")
+            for k, v in state.items():
+                print(f"   {k:16} {v}")
+            if args.raw:
+                print("   raw:", json.dumps(raw, indent=1))
+
+        t = thermostats[args.index]
+        if args.all:
+            return await run_all(api, t)
+        if args.mode or args.temp is not None:
+            print(f"\nEnviant ordres a «{t.name}»...")
+            if args.mode:
+                await api.send(t, protocol.set_mode(t.sdid, MODES[args.mode]))
+                print(f"✅ Mode {args.mode} enviat")
+            if args.temp is not None:
+                mode = (await api.get_thermostat_state(t))["mode"]
+                if args.mode:
+                    mode = MODES[args.mode]
+                if mode == MODE_MANUAL:
+                    await api.send(t, protocol.set_manual_temp(t.sdid, args.temp, t.new_firmware))
+                elif mode == MODE_OFF:
+                    await api.send(t, protocol.set_frost_temp(t.sdid, args.temp))
+                else:
+                    await api.send(t, protocol.set_override_state(t.sdid, True))
+                    await api.send(t, protocol.set_override_temp(t.sdid, args.temp))
+                print(f"✅ Temperatura {args.temp} enviada (mode {mode})")
+
+            print("Esperant 10 s i rellegint l'estat...")
+            await asyncio.sleep(10)
+            state = await api.get_thermostat_state(t)
+            state.pop("raw")
+            for k in ("mode", "target_temp", "manual_temp", "override", "override_temp", "frost_temp"):
+                print(f"   {k:16} {state[k]}")
+    return 0
+
+
+async def wait_for(api: FerroliApi, t, check, timeout: float = 40) -> dict:
+    """Rellegeix l'estat cada 3 s fins que check(state) és cert o s'acaba el temps."""
+    loop = asyncio.get_running_loop()
+    end = loop.time() + timeout
+    while True:
+        state = await api.get_thermostat_state(t)
+        if check(state) or loop.time() > end:
+            return state
+
+
+async def run_all(api: FerroliApi, t) -> int:
+    """Prova totes les ordres i torna el termostat a l'estat inicial."""
+    s0 = await api.get_thermostat_state(t)
+    initial = {k: s0[k] for k in ("mode", "manual_temp", "comfort_temp", "override", "override_temp", "frost_temp")}
+    print(f"\n=== Proves completes a «{t.name}»")
+    print(f"Estat inicial: {initial}")
+    results: list[tuple[str, bool, str]] = []
+
+    async def step(name: str, payloads: list[bytes], check, show: tuple[str, ...]) -> bool:
+        try:
+            for p in payloads:
+                await api.send(t, p)
+            st = await wait_for(api, t, check)
+            ok = bool(check(st))
+            detail = ", ".join(f"{k}={st[k]}" for k in show)
+        except Exception as err:  # noqa: BLE001
+            ok, detail = False, f"error: {err!r}"
+        results.append((name, ok, detail))
+        print(f"{'✅' if ok else '❌'} {name:45} {detail}")
+        return ok
+
+    sdid, nf = t.sdid, t.new_firmware
+    manual_key = "manual_temp" if nf else "comfort_temp"
+    base_manual = initial[manual_key] or 20.0
+    test_manual = base_manual - 0.5 if base_manual > 10 else base_manual + 0.5
+    test_override = 19.5 if (initial["override_temp"] or 0) != 19.5 else 18.5
+    base_frost = initial["frost_temp"] or 12.0
+    test_frost = base_frost - 1 if base_frost > 6 else base_frost + 1
+
+    try:
+        # 1. Sessió: token caducat -> ha de tornar a fer login sol
+        api._token = "token_invalid"
+        try:
+            await api.get_thermostat_state(t)
+            results.append(("Re-login amb token caducat", True, ""))
+            print(f"✅ {'Re-login amb token caducat':45}")
+        except Exception as err:  # noqa: BLE001
+            results.append(("Re-login amb token caducat", False, repr(err)))
+            print(f"❌ {'Re-login amb token caducat':45} {err!r}")
+
+        # 2. Mode manual + temperatura manual
+        await step("Mode manual (heat)", [protocol.set_mode(sdid, MODE_MANUAL)],
+                   lambda s: s["mode"] == MODE_MANUAL, ("mode",))
+        await step(f"Temperatura manual {test_manual}", [protocol.set_manual_temp(sdid, test_manual, nf)],
+                   lambda s: s[manual_key] == test_manual, ("mode", manual_key, "target_temp"))
+
+        # 3. Mode auto + override temporal
+        await step("Mode auto (programa)", [protocol.set_mode(sdid, MODE_AUTO)],
+                   lambda s: s["mode"] == MODE_AUTO, ("mode", "target_temp"))
+        await step(f"Override temporal {test_override}",
+                   [protocol.set_override_state(sdid, True), protocol.set_override_temp(sdid, test_override)],
+                   lambda s: s["override"] and s["override_temp"] == test_override,
+                   ("override", "override_temp", "target_temp"))
+        await step("Cancel·lar override", [protocol.set_override_state(sdid, False)],
+                   lambda s: not s["override"], ("override", "target_temp"))
+
+        # 4. Mode off + temperatura antigel
+        await step("Mode off (antigel)", [protocol.set_mode(sdid, MODE_OFF)],
+                   lambda s: s["mode"] == MODE_OFF, ("mode", "heating"))
+        await step(f"Temperatura antigel {test_frost}", [protocol.set_frost_temp(sdid, test_frost)],
+                   lambda s: s["frost_temp"] == test_frost, ("frost_temp",))
+
+        # 5. Reconnexió MQTT amb credencials noves
+        api._mqtt = None
+        await step(f"Restaurar antigel {base_frost} (MQTT nou)", [protocol.set_frost_temp(sdid, base_frost)],
+                   lambda s: s["frost_temp"] == base_frost, ("frost_temp",))
+    finally:
+        # 6. Restaurar l'estat inicial
+        print("\nRestaurant l'estat inicial...")
+        try:
+            await api.send(t, protocol.set_mode(sdid, initial["mode"]))
+            await api.send(t, protocol.set_manual_temp(sdid, base_manual, nf))
+            if initial["mode"] == MODE_AUTO and initial["override"]:
+                await api.send(t, protocol.set_override_state(sdid, True))
+                await api.send(t, protocol.set_override_temp(sdid, initial["override_temp"]))
+            st = await wait_for(api, t, lambda s: s["mode"] == initial["mode"] and s[manual_key] == base_manual)
+            final = {k: st[k] for k in initial}
+            restored = final["mode"] == initial["mode"] and final[manual_key] == base_manual
+            print(f"{'✅' if restored else '⚠️ '} Estat final:  {final}")
+        except Exception as err:  # noqa: BLE001
+            print(f"❌ No s'ha pogut restaurar: {err!r}  — revisa el termostat a l'app!")
+
+    ok = sum(1 for _, r, _ in results if r)
+    print(f"\nResultat: {ok}/{len(results)} proves correctes")
+    return 0 if ok == len(results) else 1
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--mode", choices=MODES)
+    p.add_argument("--temp", type=float)
+    p.add_argument("--index", type=int, default=0, help="quin termostat (si n'hi ha més d'un)")
+    p.add_argument("--raw", action="store_true", help="mostra el JSON cru del núvol")
+    p.add_argument("--debug", action="store_true")
+    p.add_argument("--all", action="store_true", help="prova totes les ordres i restaura l'estat")
+    a = p.parse_args()
+    logging.basicConfig(level=logging.DEBUG if a.debug else logging.WARNING)
+    sys.exit(asyncio.run(main(a)))

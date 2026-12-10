@@ -1,0 +1,13 @@
+# Credencials
+.env
+
+# APK original i descompilat (codi de Ferroli/Topband, no es publica)
+*.apk
+CONNECT/
+
+# Entorns i cache
+.venv/
+.venv-test/
+__pycache__/
+.pytest_cache/
+.DS_Store
