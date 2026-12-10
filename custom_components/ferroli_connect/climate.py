@@ -51,7 +51,7 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
 
     _attr_has_entity_name = True
     _attr_name = None
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.5
     _attr_hvac_modes = [HVACMode.AUTO, HVACMode.HEAT, HVACMode.OFF]
     _attr_supported_features = (
@@ -82,7 +82,7 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
         return super().available and bool(self._state)
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         return self._state.get("current_temp")
 
     @property
@@ -96,7 +96,7 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
         return HVACAction.HEATING if self._state.get("heating") else HVACAction.IDLE
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         s = self._state
         mode = s.get("mode")
         if mode == MODE_MANUAL:
@@ -179,3 +179,12 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
     @callback
     def _handle_coordinator_update(self) -> None:
         self.async_write_ha_state()
+
+
+# Home Assistant < 2026.12 has no native_* temperature members: expose the
+# same values under the old names there. Newer versions read native_* directly
+# and would flag the old names as deprecated, so only alias when needed.
+if not hasattr(ClimateEntity, "native_current_temperature"):
+    FerroliClimate._attr_temperature_unit = UnitOfTemperature.CELSIUS
+    FerroliClimate.current_temperature = FerroliClimate.native_current_temperature
+    FerroliClimate.target_temperature = FerroliClimate.native_target_temperature
