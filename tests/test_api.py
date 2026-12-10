@@ -85,3 +85,29 @@ async def test_send_is_spaced(hass):
         await api.send(THERMOSTAT, b"b")
     assert pub.call_count == 2
     assert sleeps and sleeps[0] > api_mod.MIN_SEND_INTERVAL - 1
+
+
+async def test_send_retries_once(hass, aioclient_mock):
+    """A transient MQTT timeout is retried with fresh credentials."""
+    from unittest.mock import patch
+
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+    from custom_components.ferroli_connect import api as api_mod
+
+    aioclient_mock.post(BASE_URL + "api/token", json={"token": "jwt"})
+    aioclient_mock.get(BASE_URL + "api/mqtt/token", json=MQTT_TOKEN)
+    aioclient_mock.get(BASE_URL + "api/mqtt/app", json=MQTT_CONF)
+    api = FerroliApi(async_get_clientsession(hass), "u", "p")
+
+    async def no_sleep(_):
+        return None
+
+    with patch.object(api_mod, "_publish", side_effect=[TimeoutError("timed out"), None]) as pub, \
+            patch.object(api_mod.asyncio, "sleep", no_sleep):
+        await api.send(THERMOSTAT, b"x")
+    assert pub.call_count == 2
+
+    with patch.object(api_mod, "_publish", side_effect=TimeoutError("timed out")), \
+            patch.object(api_mod.asyncio, "sleep", no_sleep), pytest.raises(TimeoutError):
+        await api.send(THERMOSTAT, b"x")

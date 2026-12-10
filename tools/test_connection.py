@@ -40,6 +40,7 @@ from ferroli_connect.api import FerroliApi, FerroliAuthError  # noqa: E402
 from ferroli_connect.const import MODE_AUTO, MODE_MANUAL, MODE_OFF  # noqa: E402
 
 MODES = {"auto": MODE_AUTO, "heat": MODE_MANUAL, "off": MODE_OFF}
+SEASONS = {"summer": protocol.SEASON_SUMMER, "winter": protocol.SEASON_WINTER, "off": protocol.SEASON_OFF}
 
 
 def load_env(path: Path) -> None:
@@ -87,8 +88,40 @@ async def main(args: argparse.Namespace) -> int:
                 print("   raw:", json.dumps(raw, indent=1))
 
         t = thermostats[args.index]
+        print(f"\n— Caldera (WiFi box de «{t.name}»)")
+        try:
+            boiler = await api.get_boiler_state(t.box_slug)
+        except Exception as err:  # noqa: BLE001
+            print(f"   ❌ No s'ha pogut llegir: {err!r}")
+            boiler = None
+        if boiler:
+            braw = boiler.pop("raw")
+            for k, v in boiler.items():
+                print(f"   {k:20} {v}")
+            if args.raw:
+                print("   raw:", json.dumps(braw, indent=1))
+
         if args.all:
-            return await run_all(api, t)
+            code = await run_all(api, t)
+            if boiler:
+                code |= await run_boiler(api, t, boiler)
+            return code
+        if args.heat_water is not None or args.dhw is not None or args.season:
+            print(f"\nEnviant ordres a la caldera...")
+            if args.heat_water is not None:
+                await api.send(t, protocol.set_heating_water_temp(args.heat_water))
+                print(f"✅ Consigna aigua calefacció {args.heat_water} enviada")
+            if args.dhw is not None:
+                await api.send(t, protocol.set_dhw_temp(args.dhw))
+                print(f"✅ Consigna aigua calenta {args.dhw} enviada")
+            if args.season:
+                await api.send(t, protocol.set_season(SEASONS[args.season]))
+                print(f"✅ Mode {args.season} enviat")
+            print("Esperant 10 s i rellegint l'estat...")
+            await asyncio.sleep(10)
+            b = await api.get_boiler_state(t.box_slug)
+            for k in ("heating_water_target", "dhw_target", "season"):
+                print(f"   {k:20} {b[k]}")
         if args.mode or args.temp is not None:
             print(f"\nEnviant ordres a «{t.name}»...")
             if args.mode:
@@ -213,6 +246,67 @@ async def run_all(api: FerroliApi, t) -> int:
     return 0 if ok == len(results) else 1
 
 
+async def run_boiler(api: FerroliApi, t, b0: dict) -> int:
+    """Prova les consignes d'aigua i el mode estacional de la caldera, i les restaura."""
+    print(f"\n=== Proves de la caldera")
+    results: list[bool] = []
+
+    async def step(name, payload, check, show):
+        try:
+            await api.send(t, payload)
+            st = await wait_for_boiler(api, t, check)
+            ok = bool(check(st))
+            detail = ", ".join(f"{k}={st[k]}" for k in show)
+        except Exception as err:  # noqa: BLE001
+            ok, detail = False, f"error: {err!r}"
+        results.append(ok)
+        print(f"{'✅' if ok else '❌'} {name:45} {detail}")
+
+    def other(value, lo, hi):
+        return value - 1 if value - 1 >= lo else value + 1
+
+    hw0, dhw0, season0 = b0["heating_water_target"], b0["dhw_target"], b0["season"]
+    try:
+        if hw0 is not None:
+            v = other(hw0, b0["heating_water_min"], b0["heating_water_max"])
+            await step(f"Consigna aigua calefacció {v}", protocol.set_heating_water_temp(v),
+                       lambda s: s["heating_water_target"] == v, ("heating_water_target",))
+        if dhw0 is not None:
+            v2 = other(dhw0, b0["dhw_min"], b0["dhw_max"])
+            await step(f"Consigna aigua calenta {v2}", protocol.set_dhw_temp(v2),
+                       lambda s: s["dhw_target"] == v2, ("dhw_target",))
+        if season0 is not None:
+            s2 = protocol.SEASON_SUMMER if season0 != protocol.SEASON_SUMMER else protocol.SEASON_WINTER
+            await step(f"Mode estacional {s2}", protocol.set_season(s2),
+                       lambda s: s["season"] == s2, ("season",))
+    finally:
+        print("\nRestaurant la caldera...")
+        try:
+            if season0 is not None:
+                await api.send(t, protocol.set_season(season0))
+            if hw0 is not None:
+                await api.send(t, protocol.set_heating_water_temp(hw0))
+            if dhw0 is not None:
+                await api.send(t, protocol.set_dhw_temp(dhw0))
+            st = await wait_for_boiler(api, t, lambda s: (s["season"], s["heating_water_target"], s["dhw_target"]) == (season0, hw0, dhw0))
+            final = (st["season"], st["heating_water_target"], st["dhw_target"])
+            restored = final == (season0, hw0, dhw0)
+            print(f"{'✅' if restored else '⚠️ '} Final (mode, calefacció, aigua calenta): {final}  inicial: {(season0, hw0, dhw0)}")
+        except Exception as err:  # noqa: BLE001
+            print(f"❌ No s'ha pogut restaurar la caldera: {err!r}  — revisa-la a l'app!")
+    print(f"Resultat caldera: {sum(results)}/{len(results)} proves correctes")
+    return 0 if all(results) else 1
+
+
+async def wait_for_boiler(api: FerroliApi, t, check, timeout: float = 40) -> dict:
+    loop = asyncio.get_running_loop()
+    end = loop.time() + timeout
+    while True:
+        st = await api.get_boiler_state(t.box_slug)
+        if check(st) or loop.time() > end:
+            return st
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--mode", choices=MODES)
@@ -220,6 +314,9 @@ if __name__ == "__main__":
     p.add_argument("--index", type=int, default=0, help="quin termostat (si n'hi ha més d'un)")
     p.add_argument("--raw", action="store_true", help="mostra el JSON cru del núvol")
     p.add_argument("--debug", action="store_true")
+    p.add_argument("--heat-water", type=float, help="consigna de l'aigua de calefacció (°C)")
+    p.add_argument("--dhw", type=float, help="consigna de l'aigua calenta sanitària (°C)")
+    p.add_argument("--season", choices=SEASONS, help="mode estacional de la caldera")
     p.add_argument("--all", action="store_true", help="prova totes les ordres i restaura l'estat")
     a = p.parse_args()
     logging.basicConfig(level=logging.DEBUG if a.debug else logging.WARNING)

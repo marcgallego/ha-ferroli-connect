@@ -4,7 +4,10 @@
       "user": {
         "title": "Ferroli CONNECT",
         "description": "Credentials of the Ferroli CONNECT mobile app.",
-        "data": {"username": "Email / username", "password": "Password"}
+        "data": {
+          "username": "Email / username",
+          "password": "Password"
+        }
       }
     },
     "error": {
@@ -12,6 +15,65 @@
       "cannot_connect": "Could not reach the Ferroli cloud.",
       "no_devices": "No thermostats found on this account."
     },
-    "abort": {"already_configured": "This account is already configured."}
+    "abort": {
+      "already_configured": "This account is already configured."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "modulation": {
+        "name": "Modulation"
+      },
+      "heating_water_temp": {
+        "name": "Heating water temperature"
+      },
+      "dhw_temp": {
+        "name": "Hot water temperature"
+      },
+      "flow_temp": {
+        "name": "Flow temperature"
+      },
+      "return_temp": {
+        "name": "Return temperature"
+      },
+      "flue_temp": {
+        "name": "Flue temperature"
+      },
+      "pressure": {
+        "name": "Pressure"
+      },
+      "error_code": {
+        "name": "Error code"
+      }
+    },
+    "binary_sensor": {
+      "flame": {
+        "name": "Flame"
+      },
+      "heating_active": {
+        "name": "Heating active"
+      },
+      "dhw_active": {
+        "name": "Hot water active"
+      }
+    },
+    "number": {
+      "heating_water_target": {
+        "name": "Heating water setpoint"
+      },
+      "dhw_target": {
+        "name": "Hot water setpoint"
+      }
+    },
+    "select": {
+      "season": {
+        "name": "Season mode",
+        "state": {
+          "summer": "Summer",
+          "winter": "Winter",
+          "off": "Off"
+        }
+      }
+    }
   }
 }

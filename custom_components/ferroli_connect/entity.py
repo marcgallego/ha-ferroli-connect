@@ -1,0 +1,65 @@
+"""Base entity for the boiler behind a WiFi box."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+from .api import Thermostat
+from .const import DOMAIN
+from .coordinator import FerroliCoordinator
+
+# The cloud needs a few seconds before boiler_points reflects a command.
+REFRESH_DELAY = 8
+
+
+class FerroliBoilerEntity(CoordinatorEntity[FerroliCoordinator]):
+    """An entity that reads/writes the boiler of one WiFi box."""
+
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator: FerroliCoordinator, box: Thermostat, key: str) -> None:
+        super().__init__(coordinator)
+        self._box = box
+        self._key = key
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{box.device_code}_boiler_{key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"{box.device_code}_boiler")},
+            name="Ferroli boiler",
+            manufacturer="Ferroli",
+            model="Boiler (CONNECT WiFi box)",
+        )
+
+    @property
+    def _state(self) -> dict:
+        data = self.coordinator.data
+        return data.boilers.get(self._box.box_slug, {}) if data else {}
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._state.get(self._key) is not None
+
+    async def _send(self, payload: bytes, **optimistic: Any) -> None:
+        await self.coordinator.api.send(self._box, payload)
+        if self._state:
+            self._state.update(optimistic)
+            self.async_write_ha_state()
+        self.hass.async_create_task(self._delayed_refresh())
+
+    async def _delayed_refresh(self) -> None:
+        await asyncio.sleep(REFRESH_DELAY)
+        await self.coordinator.async_request_refresh()
+
+
+def boilers_with(coordinator: FerroliCoordinator, key: str) -> list[Thermostat]:
+    """WiFi boxes whose boiler reports `key` (skip what the boiler doesn't support)."""
+    data = coordinator.data
+    return [
+        box
+        for slug, box in coordinator.boxes.items()
+        if data and data.boilers.get(slug, {}).get(key) is not None
+    ]

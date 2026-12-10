@@ -12,7 +12,7 @@ from typing import Any
 import aiohttp
 
 from .const import APP_PREFIX, APP_SLUG, BASE_URL, MIN_SEND_INTERVAL, NEW_WIFI_VERSION
-from .protocol import parse_thermostat
+from .protocol import parse_boiler, parse_thermostat
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -135,6 +135,10 @@ class FerroliApi:
         )
         return parse_thermostat(raw or {})
 
+    async def get_boiler_state(self, box_slug: str) -> dict:
+        raw = await self._get(f"{APP_PREFIX}/boiler_points/{box_slug}")
+        return parse_boiler(raw or {})
+
     # ------------------------------------------------------------------ MQTT
     async def send(self, thermostat: Thermostat, payload: bytes) -> None:
         """Publish a binary command to the WiFi box.
@@ -148,12 +152,20 @@ class FerroliApi:
             wait = self._last_send + MIN_SEND_INTERVAL - loop.time()
             if wait > 0:
                 await asyncio.sleep(wait)
-            info = await self._mqtt_info()
             try:
-                await loop.run_in_executor(None, _publish, info, thermostat, payload)
-            except Exception:
-                self._mqtt = None  # token may have expired, refetch next time
-                raise
+                for attempt in range(2):
+                    info = await self._mqtt_info()
+                    try:
+                        await loop.run_in_executor(None, _publish, info, thermostat, payload)
+                        return
+                    except Exception as err:  # noqa: BLE001
+                        # Token may have expired, or the broker timed out (seen in
+                        # practice): fetch fresh MQTT credentials and retry once.
+                        self._mqtt = None
+                        if attempt:
+                            raise
+                        _LOGGER.debug("MQTT publish failed (%r), retrying", err)
+                        await asyncio.sleep(2)
             finally:
                 self._last_send = loop.time()
 

@@ -4,7 +4,10 @@
       "user": {
         "title": "Ferroli CONNECT",
         "description": "Credencials de l'app mòbil Ferroli CONNECT.",
-        "data": {"username": "Correu / usuari", "password": "Contrasenya"}
+        "data": {
+          "username": "Correu / usuari",
+          "password": "Contrasenya"
+        }
       }
     },
     "error": {
@@ -12,6 +15,65 @@
       "cannot_connect": "No s'ha pogut connectar amb el núvol de Ferroli.",
       "no_devices": "No s'ha trobat cap termostat en aquest compte."
     },
-    "abort": {"already_configured": "Aquest compte ja està configurat."}
+    "abort": {
+      "already_configured": "Aquest compte ja està configurat."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "modulation": {
+        "name": "Modulació"
+      },
+      "heating_water_temp": {
+        "name": "Temperatura aigua calefacció"
+      },
+      "dhw_temp": {
+        "name": "Temperatura aigua calenta"
+      },
+      "flow_temp": {
+        "name": "Temperatura d'impulsió"
+      },
+      "return_temp": {
+        "name": "Temperatura de retorn"
+      },
+      "flue_temp": {
+        "name": "Temperatura de fums"
+      },
+      "pressure": {
+        "name": "Pressió"
+      },
+      "error_code": {
+        "name": "Codi d'error"
+      }
+    },
+    "binary_sensor": {
+      "flame": {
+        "name": "Flama"
+      },
+      "heating_active": {
+        "name": "Calefacció activa"
+      },
+      "dhw_active": {
+        "name": "Aigua calenta activa"
+      }
+    },
+    "number": {
+      "heating_water_target": {
+        "name": "Consigna aigua calefacció"
+      },
+      "dhw_target": {
+        "name": "Consigna aigua calenta"
+      }
+    },
+    "select": {
+      "season": {
+        "name": "Mode estacional",
+        "state": {
+          "summer": "Estiu",
+          "winter": "Hivern",
+          "off": "Apagada"
+        }
+      }
+    }
   }
 }

@@ -11,7 +11,13 @@ from .api import FerroliApi
 from .const import DOMAIN
 from .coordinator import FerroliCoordinator
 
-PLATFORMS = [Platform.CLIMATE]
+PLATFORMS = [
+    Platform.BINARY_SENSOR,
+    Platform.CLIMATE,
+    Platform.NUMBER,
+    Platform.SELECT,
+    Platform.SENSOR,
+]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

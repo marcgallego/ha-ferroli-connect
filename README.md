@@ -28,6 +28,18 @@ and enter the username and password you use in the app.
 - State is polled every 60 s: current temperature and setpoint, heating status, outdoor temperature, low battery.
 - Holiday (2) and party (3) modes are shown as `auto` (attribute `ferroli_mode`) but cannot be activated.
 
+**Boiler** (a separate device, read from `boiler_points/{box}`). Entities are only created
+for the values your boiler actually reports:
+
+| Entity | Type |
+|--------|------|
+| Modulation (%) | sensor |
+| Heating water, hot water, flow, return temperature; flue temperature (disabled by default) | sensor |
+| Pressure (bar), error code | sensor |
+| Flame, heating active, hot water active | binary sensor |
+| Heating water setpoint, hot water setpoint (whole °C, limits reported by the boiler) | number |
+| Season mode: summer / winter / off | select |
+
 ## How it works
 
 Reverse engineered from the Android app:
@@ -62,6 +74,7 @@ Testing against a real thermostat, without Home Assistant. Credentials are read 
 python3 -m venv .venv && .venv/bin/pip install aiohttp paho-mqtt
 .venv/bin/python tools/test_connection.py --raw          # read only
 .venv/bin/python tools/test_connection.py --temp 20.5    # change the temperature
+.venv/bin/python tools/test_connection.py --dhw 50       # hot water setpoint
 .venv/bin/python tools/test_connection.py --all          # try every command and restore the state
 ```
 

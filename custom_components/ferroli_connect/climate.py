@@ -75,7 +75,8 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
     # ----------------------------------------------------------------- state
     @property
     def _state(self) -> dict:
-        return (self.coordinator.data or {}).get(self._thermostat.unique_id, {})
+        data = self.coordinator.data
+        return data.thermostats.get(self._thermostat.unique_id, {}) if data else {}
 
     @property
     def available(self) -> bool:

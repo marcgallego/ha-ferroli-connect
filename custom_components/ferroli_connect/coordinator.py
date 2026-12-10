@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass, field
 from datetime import timedelta
 
 from homeassistant.core import HomeAssistant
@@ -15,8 +16,16 @@ from .const import DOMAIN, SCAN_INTERVAL_SECONDS
 _LOGGER = logging.getLogger(__name__)
 
 
-class FerroliCoordinator(DataUpdateCoordinator[dict[str, dict]]):
-    """Fetch the state of every thermostat."""
+@dataclass
+class FerroliData:
+    """State of every thermostat (by unique id) and boiler (by WiFi box slug)."""
+
+    thermostats: dict[str, dict] = field(default_factory=dict)
+    boilers: dict[str, dict] = field(default_factory=dict)
+
+
+class FerroliCoordinator(DataUpdateCoordinator[FerroliData]):
+    """Fetch the state of every thermostat and boiler."""
 
     def __init__(self, hass: HomeAssistant, api: FerroliApi) -> None:
         super().__init__(
@@ -25,13 +34,24 @@ class FerroliCoordinator(DataUpdateCoordinator[dict[str, dict]]):
         self.api = api
         self.thermostats: dict[str, Thermostat] = {}
 
-    async def _async_update_data(self) -> dict[str, dict]:
+    @property
+    def boxes(self) -> dict[str, Thermostat]:
+        """One thermostat per WiFi box (used to address the boiler behind it)."""
+        return {t.box_slug: t for t in self.thermostats.values()}
+
+    async def _async_update_data(self) -> FerroliData:
         try:
             if not self.thermostats:
                 self.thermostats = {t.unique_id: t for t in await self.api.get_thermostats()}
-            return {
-                uid: await self.api.get_thermostat_state(t) for uid, t in self.thermostats.items()
-            }
+            data = FerroliData()
+            for uid, t in self.thermostats.items():
+                data.thermostats[uid] = await self.api.get_thermostat_state(t)
+            for slug in self.boxes:
+                try:
+                    data.boilers[slug] = await self.api.get_boiler_state(slug)
+                except FerroliApiError as err:  # thermostat keeps working without boiler data
+                    _LOGGER.debug("No boiler data for %s: %s", slug, err)
+            return data
         except FerroliAuthError as err:
             raise ConfigEntryAuthFailed from err
         except (FerroliApiError, OSError) as err:

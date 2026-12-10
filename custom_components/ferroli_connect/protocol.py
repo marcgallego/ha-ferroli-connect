@@ -28,6 +28,17 @@ FLAG_OVERRIDE_STATE = 0x1016
 FLAG_OVERRIDE_TEMP = 0x1017
 FLAG_OFF_FROST_TEMP = 0x1039
 
+# Boiler (addressed with BoilerID instead of ThermostatID)
+FLAG_BOILER_ID = 0x2024
+BOILER_ID = 0x5555AAAA  # fixed value used by the app
+FLAG_HEATING_WATER_TARGET = 0x200B
+FLAG_DHW_TARGET = 0x2003
+FLAG_SEASON = 0x2018
+
+SEASON_SUMMER = 0
+SEASON_WINTER = 1
+SEASON_OFF = 2
+
 _counter = itertools.count(1)
 
 
@@ -90,6 +101,25 @@ def set_frost_temp(sdid: str, temp: float) -> bytes:
     return _packet(TYPE_CONTROL, [_msg(FLAG_OFF_FROST_TEMP, _temp(temp)), _thermostat_id(sdid)])
 
 
+def _boiler_id() -> bytes:
+    return _msg(FLAG_BOILER_ID, struct.pack(">I", BOILER_ID))
+
+
+def set_heating_water_temp(temp: float) -> bytes:
+    """Central heating flow setpoint (°C)."""
+    return _packet(TYPE_CONTROL, [_msg(FLAG_HEATING_WATER_TARGET, _temp(temp)), _boiler_id()])
+
+
+def set_dhw_temp(temp: float) -> bytes:
+    """Domestic hot water setpoint (°C)."""
+    return _packet(TYPE_CONTROL, [_msg(FLAG_DHW_TARGET, _temp(temp)), _boiler_id()])
+
+
+def set_season(mode: int) -> bytes:
+    """Boiler season mode: 0 summer (DHW only), 1 winter (heating + DHW), 2 off."""
+    return _packet(TYPE_CONTROL, [_msg(FLAG_SEASON, _byte(mode)), _boiler_id()])
+
+
 # ---------------------------------------------------------------------------
 # Decoding of the JSON returned by thermostat_points (hex strings per flag)
 
@@ -128,5 +158,45 @@ def parse_thermostat(data: dict) -> dict:
         # encoded as (°C * 10) + 400, see OutTemperature in the app
         "outside_temp": _outside_temp(data.get("200C")),
         "low_battery": _hex_int(data.get("0013")) == 1,
+        "raw": data,
+    }
+
+
+def _limit(*values: str | None, default: float) -> float:
+    """First non-zero whole-degree limit, else the app's default."""
+    for value in values:
+        if v := _hex_int(value):
+            return float(v)
+    return default
+
+
+def _nonzero(value: float | None) -> float | None:
+    """Boilers that don't measure something report 0: treat it as unknown."""
+    return value or None
+
+
+def parse_boiler(data: dict) -> dict:
+    """Turn the raw boiler_points JSON into a friendly dict (see BoilerMessage in the app)."""
+    ot_status = _hex_int(data.get("2014")) or 0
+    return {
+        "heating_water_temp": _hex_temp(data.get("2000")),
+        "heating_water_target": _hex_temp(data.get("200B")),
+        "heating_water_min": _limit(data.get("2008"), default=30),
+        # 2007 = max setpoint allowed; 2006 = boiler max temperature
+        "heating_water_max": _limit(data.get("2007"), data.get("2006"), default=85),
+        "dhw_temp": _hex_temp(data.get("2002")),
+        "dhw_target": _hex_temp(data.get("2003")),
+        "dhw_min": _limit(data.get("200A"), default=25),
+        "dhw_max": _limit(data.get("2009"), default=60),
+        "modulation": _hex_int(data.get("2023")),
+        "pressure": _nonzero((_hex_int(data.get("2019")) or 0) / 10),
+        "flame": _hex_int(data.get("201A")) == 1,
+        "flow_temp": _nonzero(_hex_temp(data.get("2028"))),
+        "return_temp": _nonzero(_hex_temp(data.get("2027"))),
+        "flue_temp": _nonzero(_hex_temp(data.get("2025"))),
+        "season": _hex_int(data.get("2018")),
+        "heating_active": bool(ot_status & 2),
+        "dhw_active": bool(ot_status & 4),
+        "error_code": _hex_int(data.get("200E")),
         "raw": data,
     }
