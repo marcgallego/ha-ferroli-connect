@@ -39,6 +39,9 @@ Obtingut per enginyeria inversa de l'app Android:
   al tema `TO_DEV` del WiFi box. Format a [`protocol.py`](custom_components/ferroli_connect/protocol.py).
 - El WiFi box **descarta un paquet que arriba massa aviat després de l'anterior**; per això
   les ordres s'envien en sèrie amb 5 s de separació (`MIN_SEND_INTERVAL`).
+- Les ordres s'apliquen en segons, però el valor que el termostat diu que aplica (`1001`,
+  `target_temp`) i l'estat d'escalfar (`1009`) poden trigar uns minuts a actualitzar-se.
+  Per això l'entitat mostra la consigna del mode actiu (manual, override o antigel).
 - Firmware del termostat ≥ `0x2A`: la temperatura manual és el codi `1010`; en versions
   anteriors, `1004` (confort).
 
