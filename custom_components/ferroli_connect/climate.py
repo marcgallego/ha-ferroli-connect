@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from homeassistant.components.climate import (
+    PRESET_AWAY,
+    PRESET_NONE,
     ClimateEntity,
     ClimateEntityFeature,
     HVACAction,
@@ -13,8 +16,8 @@ from homeassistant.components.climate import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.core import HomeAssistant, ServiceResponse, callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -22,6 +25,8 @@ from . import protocol
 from .api import Thermostat
 from .const import DOMAIN, MODE_AUTO, MODE_HOLIDAY, MODE_MANUAL, MODE_OFF, MODE_PARTY
 from .coordinator import FerroliCoordinator
+from .entity import thermostat_device
+from .schedule import DAYS, ScheduleError, slots_to_text, text_to_slots
 
 MODE_TO_HVAC = {
     MODE_AUTO: HVACMode.AUTO,
@@ -52,8 +57,10 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.5
     _attr_hvac_modes = [HVACMode.AUTO, HVACMode.HEAT, HVACMode.OFF]
+    _attr_preset_modes = [PRESET_NONE, PRESET_AWAY]
     _attr_supported_features = (
         ClimateEntityFeature.TARGET_TEMPERATURE
+        | ClimateEntityFeature.PRESET_MODE
         | ClimateEntityFeature.TURN_ON
         | ClimateEntityFeature.TURN_OFF
     )
@@ -62,13 +69,7 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
         super().__init__(coordinator)
         self._thermostat = thermostat
         self._attr_unique_id = thermostat.unique_id
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, thermostat.unique_id)},
-            name=thermostat.name,
-            manufacturer="Ferroli",
-            model="CONNECT thermostat",
-            sw_version=thermostat.version,
-        )
+        self._attr_device_info = thermostat_device(thermostat)
 
     # ----------------------------------------------------------------- state
     @property
@@ -93,6 +94,10 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
         if self._state.get("mode") == MODE_OFF:
             return HVACAction.OFF
         return HVACAction.HEATING if self._state.get("heating") else HVACAction.IDLE
+
+    @property
+    def preset_mode(self) -> str | None:
+        return PRESET_AWAY if self._state.get("mode") == MODE_HOLIDAY else PRESET_NONE
 
     @property
     def native_target_temperature(self) -> float | None:
@@ -121,11 +126,13 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         s = self._state
+        holiday = s.get("holiday") or {}
         return {
             "ferroli_mode": MODE_NAMES.get(s.get("mode"), s.get("mode")),
             "override": s.get("override"),
             "outside_temperature": s.get("outside_temp"),
             "low_battery": s.get("low_battery"),
+            "holiday_end": _date(holiday.get("end")) if holiday.get("end") else None,
         }
 
     # -------------------------------------------------------------- commands
@@ -133,7 +140,7 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
         await self.coordinator.api.send(self._thermostat, payload)
         if optimistic and self.coordinator.data is not None:
             self._state.update(optimistic)
-            self.async_write_ha_state()
+            self.coordinator.async_update_listeners()
         self.hass.async_create_task(self._delayed_refresh())
 
     async def _delayed_refresh(self) -> None:
@@ -169,6 +176,48 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
         mode = HVAC_TO_MODE[hvac_mode]
         await self._send(protocol.set_mode(self._thermostat.sdid, mode), mode=mode)
 
+    async def async_set_preset_mode(self, preset_mode: str) -> None:
+        if preset_mode == PRESET_AWAY:
+            end = self.coordinator.pending_holiday_end.get(
+                self._thermostat.unique_id
+            ) or _today() + timedelta(days=2)
+            await self.async_set_holiday(end)
+        else:
+            await self.async_set_hvac_mode(HVACMode.AUTO)
+
+    async def async_set_holiday(self, end_date: date) -> None:
+        """Holiday mode until end_date (like the app: from tomorrow, dates at UTC midnight)."""
+        start = _today() + timedelta(days=1)
+        if end_date < start:
+            raise ServiceValidationError("The holiday must end tomorrow or later")
+        await self._send(
+            protocol.start_holiday(self._thermostat.sdid, _epoch(end_date), _epoch(start)),
+            mode=MODE_HOLIDAY,
+            holiday={"end": _epoch(end_date), "start": _epoch(start), "enabled": True},
+        )
+
+    def _program(self) -> list[list[int] | None]:
+        return self._state.get("program") or [None] * 7
+
+    async def async_get_schedule(self) -> ServiceResponse:
+        program = self._program()
+        return {
+            day: slots_to_text(program[i]) if program[i] else None for i, day in enumerate(DAYS)
+        }
+
+    async def async_set_schedule(self, days: list[str], schedule: str) -> None:
+        try:
+            slots = text_to_slots(schedule)
+        except ScheduleError as err:
+            raise ServiceValidationError(str(err)) from err
+        program = list(self._program())
+        for day in days:
+            program[DAYS.index(day)] = slots
+        await self._send(
+            protocol.set_program(self._thermostat.sdid, {DAYS.index(d): slots for d in days}),
+            program=program,
+        )
+
     async def async_turn_on(self) -> None:
         await self.async_set_hvac_mode(HVACMode.AUTO)
 
@@ -178,6 +227,18 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
     @callback
     def _handle_coordinator_update(self) -> None:
         self.async_write_ha_state()
+
+
+def _today() -> date:
+    return datetime.now(UTC).date()
+
+
+def _epoch(day: date) -> int:
+    return int(datetime(day.year, day.month, day.day, tzinfo=UTC).timestamp())
+
+
+def _date(epoch: int) -> date:
+    return datetime.fromtimestamp(epoch, UTC).date()
 
 
 # Home Assistant < 2026.12 has no native_* temperature members: expose the
