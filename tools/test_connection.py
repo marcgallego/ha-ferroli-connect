@@ -27,7 +27,7 @@ PKG_DIR = Path(__file__).resolve().parent.parent / "custom_components" / "ferrol
 pkg = types.ModuleType("ferroli_connect")
 pkg.__path__ = [str(PKG_DIR)]
 sys.modules["ferroli_connect"] = pkg
-for name in ("const", "protocol", "api"):
+for name in ("const", "protocol", "api", "schedule", "push"):
     spec = importlib.util.spec_from_file_location(f"ferroli_connect.{name}", PKG_DIR / f"{name}.py")
     mod = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = mod
@@ -36,7 +36,9 @@ for name in ("const", "protocol", "api"):
 import aiohttp  # noqa: E402
 from ferroli_connect import protocol  # noqa: E402
 from ferroli_connect.api import FerroliApi, FerroliAuthError  # noqa: E402
-from ferroli_connect.const import MODE_AUTO, MODE_MANUAL, MODE_OFF  # noqa: E402
+from ferroli_connect.const import APP_SLUG, BASE_URL, MODE_AUTO, MODE_MANUAL, MODE_OFF  # noqa: E402
+from ferroli_connect.push import FerroliPush  # noqa: E402
+from ferroli_connect.schedule import DAYS, slots_to_text, text_to_slots  # noqa: E402
 
 MODES = {"auto": MODE_AUTO, "heat": MODE_MANUAL, "off": MODE_OFF}
 SEASONS = {
@@ -87,8 +89,11 @@ async def main(args: argparse.Namespace) -> int:
             )
             state = await api.get_thermostat_state(t)
             raw = state.pop("raw")
+            program = state.pop("program")
             for k, v in state.items():
                 print(f"   {k:16} {v}")
+            for i, day in enumerate(DAYS):
+                print(f"   programa {day}  {slots_to_text(program[i]) if program[i] else '—'}")
             if args.raw:
                 print("   raw:", json.dumps(raw, indent=1))
 
@@ -105,6 +110,13 @@ async def main(args: argparse.Namespace) -> int:
                 print(f"   {k:20} {v}")
             if args.raw:
                 print("   raw:", json.dumps(braw, indent=1))
+
+        if args.token_info:
+            await token_info(session, api)
+        if args.push:
+            await listen(api, thermostats, args.push)
+        if args.new:
+            await run_new(api, t)
 
         if args.all:
             code = await run_all(api, t)
@@ -373,6 +385,116 @@ async def run_boiler(api: FerroliApi, t, b0: dict) -> int:
     return 0 if all(results) else 1
 
 
+def _jwt_times(token: str) -> dict:
+    import base64
+    import time
+
+    body = token.split(".")[1]
+    claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+    now = time.time()
+    # Només temps: el token conté el correu, no l'imprimim.
+    return {
+        k: f"{(claims[k] - now) / 3600:+.1f} h"
+        for k in ("exp", "orig_iat", "iat")
+        if isinstance(claims.get(k), (int, float))
+    }
+
+
+async def token_info(session, api: FerroliApi) -> None:
+    """Quant dura el token i si es pot renovar (per decidir si cal desar la contrasenya)."""
+    print("\n=== Token")
+    print("   actual (relatiu a ara):", _jwt_times(api._token))
+    async with session.post(
+        BASE_URL + "api/token/refashion", headers={"APPSLUG": APP_SLUG}, data={"token": api._token}
+    ) as resp:
+        body = await resp.json(content_type=None)
+        if resp.status < 300 and "token" in body:
+            print("   ✅ renovació acceptada, nou:", _jwt_times(body["token"]))
+        else:
+            print(f"   ❌ renovació rebutjada ({resp.status})")
+
+
+async def listen(api: FerroliApi, thermostats, seconds: int) -> None:
+    """Obre la connexió MQTT persistent i mostra el que envia la caixa WiFi."""
+    loop = asyncio.get_running_loop()
+
+    def on_packet(device_code: str, payload: bytes) -> None:
+        print(f"   📨 {device_code[-4:]} {protocol.parse_packet(payload) or payload.hex()}")
+
+    push = FerroliPush(api, loop.call_soon_threadsafe, on_packet)
+    api.push = push
+    info = await api.mqtt_info(refresh=True)
+    boxes = list({t.box_slug: t for t in thermostats}.values())
+    await loop.run_in_executor(None, push.start, info, boxes, lambda: print("   ❌ MQTT refusat"))
+    print(f"\n=== Escoltant MQTT {seconds} s (canvia alguna cosa a l'app o al termòstat)…")
+    await asyncio.sleep(3)
+    print("   connectat" if push.connected else "   ⚠️ encara no connectat")
+    await asyncio.sleep(max(seconds - 3, 0))
+    await loop.run_in_executor(None, push.stop)
+    api.push = None
+
+
+async def run_new(api: FerroliApi, t) -> None:
+    """Prova programa, temperatures de nivell i vacances, i ho restaura tot."""
+    s0 = await api.get_thermostat_state(t)
+    sdid = t.sdid
+    print(f"\n=== Proves noves a «{t.name}»")
+
+    async def check(name, payload, cond, restore, restore_cond):
+        await api.send(t, payload)
+        st = await wait_for(api, t, cond, timeout=90)
+        print(f"{'✅' if cond(st) else '❌'} {name}")
+        await api.send(t, restore)
+        st = await wait_for(api, t, restore_cond, timeout=90)
+        print(f"   {'✅' if restore_cond(st) else '❌'} restaurat")
+
+    # 1. Programa del dilluns: canvia la franja 03:00-03:30 i torna-la
+    day = DAYS.index("mon")
+    original = s0["program"][day]
+    if original:
+        changed = list(original)
+        changed[6] = 2 if changed[6] != 2 else 1
+        print("   dilluns ara:", slots_to_text(original))
+        print("   dilluns prova:", slots_to_text(changed))
+        await check(
+            "programa dilluns (format i ordre de les franges)",
+            protocol.set_program(sdid, {day: changed}),
+            lambda st: st["program"][day] == changed,
+            protocol.set_program(sdid, {day: original}),
+            lambda st: st["program"][day] == original,
+        )
+        assert text_to_slots(slots_to_text(original)) == original
+
+    # 2. Temperatura econòmica (T2) +0.5 °C
+    eco = s0["econ_temp"]
+    if eco is not None:
+        await check(
+            f"temperatura eco {eco} → {eco + 0.5}",
+            protocol.set_level_temp(sdid, protocol.LEVEL_ECO, eco + 0.5),
+            lambda st: st["econ_temp"] == eco + 0.5,
+            protocol.set_level_temp(sdid, protocol.LEVEL_ECO, eco),
+            lambda st: st["econ_temp"] == eco,
+        )
+
+    # 3. Vacances fins demà passat, i torna al mode d'abans
+    import datetime as dt
+
+    today = dt.datetime.now(dt.UTC).date()
+
+    def midnight(d):
+        return int(dt.datetime(d.year, d.month, d.day, tzinfo=dt.UTC).timestamp())
+
+    end = midnight(today + dt.timedelta(days=2))
+    mode0 = s0["mode"]
+    await check(
+        "mode vacances fins demà passat",
+        protocol.start_holiday(sdid, end, midnight(today + dt.timedelta(days=1))),
+        lambda st: st["mode"] == 2 and (st["holiday"] or {}).get("end") == end,
+        protocol.set_mode(sdid, mode0),
+        lambda st: st["mode"] == mode0,
+    )
+
+
 async def wait_for_boiler(api: FerroliApi, t, check, timeout: float = 40) -> dict:
     loop = asyncio.get_running_loop()
     end = loop.time() + timeout
@@ -393,6 +515,9 @@ if __name__ == "__main__":
     p.add_argument("--dhw", type=float, help="consigna de l'aigua calenta sanitària (°C)")
     p.add_argument("--season", choices=SEASONS, help="mode estacional de la caldera")
     p.add_argument("--all", action="store_true", help="prova totes les ordres i restaura l'estat")
+    p.add_argument("--new", action="store_true", help="prova programa, nivells i vacances")
+    p.add_argument("--push", type=int, metavar="SEGONS", help="escolta MQTT aquests segons")
+    p.add_argument("--token-info", action="store_true", help="durada i renovació del token")
     a = p.parse_args()
     logging.basicConfig(level=logging.DEBUG if a.debug else logging.WARNING)
     sys.exit(asyncio.run(main(a)))

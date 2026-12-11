@@ -1,7 +1,7 @@
 # Ferroli CONNECT for Home Assistant
 
 Custom integration that exposes the thermostats of the **Ferroli CONNECT** app
-as `climate` entities in Home Assistant.
+(and the boiler behind them) in Home Assistant, including the weekly schedule.
 
 > Unofficial project, not affiliated with Ferroli or Topband. It uses the same
 > cloud as the official app, so an internet connection is required.
@@ -15,7 +15,8 @@ repository's URL with type *Integration* → install **Ferroli CONNECT** → res
 and restart Home Assistant.
 
 Then go to *Settings → Devices & services → Add integration → Ferroli CONNECT*
-and enter the username and password you use in the app.
+and enter the username and password you use in the app. If the password changes,
+Home Assistant asks for the new one (re-authentication). Requires Home Assistant 2025.10 or newer.
 
 ## Features
 
@@ -25,8 +26,43 @@ and enter the username and password you use in the app.
 | `heat`  | Manual (1)   | sets the manual setpoint |
 | `off`   | Off / frost protection (4) | sets the frost protection temperature |
 
-- State is polled every 60 s: current temperature and setpoint, heating status, outdoor temperature, low battery.
-- Holiday (2) and party (3) modes are shown as `auto` (attribute `ferroli_mode`) but cannot be activated.
+- Preset **away** = holiday mode (2). It runs until the date in the *Holiday end* entity
+  (default: the day after tomorrow), or call `ferroli_connect.set_holiday`.
+- Changes arrive within seconds over a persistent MQTT connection, like in the app;
+  the cloud is also polled every 60 s as a fallback.
+
+**Thermostat extras** (same device as the climate entity):
+
+| Entity | Type |
+|--------|------|
+| Schedule Monday … Sunday | text (editable) |
+| Comfort (T3), eco (T2), frost (T1) temperatures used by the schedule | number |
+| Holiday end | date |
+| Outside temperature (from the thermostat; without an outdoor probe it may come from Ferroli's weather service) | sensor |
+| Battery (low), WiFi signal (disabled by default) | binary sensor / sensor |
+
+### Weekly schedule
+
+Each day is written as the times where the level changes, in whole or half hours,
+starting at 00:00:
+
+```text
+00:00 eco, 06:30 comfort, 08:30 frost, 17:00 comfort, 22:30 eco
+```
+
+Edit the *Schedule <day>* text entities directly, or copy one programme to several days:
+
+```yaml
+action: ferroli_connect.set_schedule
+target:
+  entity_id: climate.living_room
+data:
+  days: [mon, tue, wed, thu, fri]
+  schedule: "00:00 eco, 06:30 comfort, 08:30 frost, 17:00 comfort, 22:30 eco"
+```
+
+`ferroli_connect.get_schedule` returns the whole week. A 48-digit string
+(`0` frost, `1` eco, `2` comfort, one per half hour) is also accepted.
 
 **Boiler** (a separate device, read from `boiler_points/{box}`). Entities are only created
 for the values your boiler actually reports:
@@ -47,6 +83,8 @@ Reverse engineered from the Android app:
 - **Reading:** HTTP to `eu-api.topband-cloud.com`
   (`apps/topiot_ferroli_temperature_controller/thermostat_points/{box}/{sdid}`), which returns
   every parameter as a hex string keyed by its code (`1000` current temperature, `100F` mode…).
+- **Push:** one persistent MQTT connection subscribed to the box's `FROM_DEV` and
+  `DEV_REALT` topics; incoming packets use the same codes and are merged into the state.
 - **Commands:** binary packets published over MQTT (TLS, `eu-mqtt.topband-cloud.com:8883`)
   to the WiFi box's `TO_DEV` topic. The format is documented in
   [`protocol.py`](custom_components/ferroli_connect/protocol.py).
@@ -76,6 +114,9 @@ python3 -m venv .venv && .venv/bin/pip install aiohttp paho-mqtt
 .venv/bin/python tools/test_connection.py --temp 20.5    # change the temperature
 .venv/bin/python tools/test_connection.py --dhw 50       # hot water setpoint
 .venv/bin/python tools/test_connection.py --all          # try every command and restore the state
+.venv/bin/python tools/test_connection.py --new          # schedule, level temperature, holiday (restored)
+.venv/bin/python tools/test_connection.py --push 120     # print what the WiFi box pushes over MQTT
+.venv/bin/python tools/test_connection.py --token-info   # token lifetime and refresh
 ```
 
 Debug logging in Home Assistant:
