@@ -8,6 +8,13 @@
           "username": "Correu / usuari",
           "password": "Contrasenya"
         }
+      },
+      "reauth_confirm": {
+        "title": "Torna a escriure la contrasenya",
+        "description": "El núvol de Ferroli ha rebutjat la contrasenya desada per a {username}.",
+        "data": {
+          "password": "Contrasenya"
+        }
       }
     },
     "error": {
@@ -16,7 +23,8 @@
       "no_devices": "No s'ha trobat cap termostat en aquest compte."
     },
     "abort": {
-      "already_configured": "Aquest compte ja està configurat."
+      "already_configured": "Aquest compte ja està configurat.",
+      "reauth_successful": "Contrasenya actualitzada."
     }
   },
   "entity": {
@@ -44,6 +52,12 @@
       },
       "error_code": {
         "name": "Codi d'error"
+      },
+      "outside_temp": {
+        "name": "Temperatura exterior"
+      },
+      "wifi_signal": {
+        "name": "Senyal WiFi"
       }
     },
     "binary_sensor": {
@@ -55,6 +69,9 @@
       },
       "dhw_active": {
         "name": "Aigua calenta activa"
+      },
+      "low_battery": {
+        "name": "Bateria"
       }
     },
     "number": {
@@ -63,6 +80,15 @@
       },
       "dhw_target": {
         "name": "Consigna aigua calenta"
+      },
+      "comfort_temp": {
+        "name": "Temperatura de confort (T3)"
+      },
+      "econ_temp": {
+        "name": "Temperatura econòmica (T2)"
+      },
+      "level_frost_temp": {
+        "name": "Temperatura antigel (T1)"
       }
     },
     "select": {
@@ -72,6 +98,77 @@
           "summer": "Estiu",
           "winter": "Hivern",
           "off": "Apagada"
+        }
+      }
+    },
+    "date": {
+      "holiday_end": {
+        "name": "Fi de les vacances"
+      }
+    },
+    "text": {
+      "schedule_mon": {
+        "name": "Programa dilluns"
+      },
+      "schedule_tue": {
+        "name": "Programa dimarts"
+      },
+      "schedule_wed": {
+        "name": "Programa dimecres"
+      },
+      "schedule_thu": {
+        "name": "Programa dijous"
+      },
+      "schedule_fri": {
+        "name": "Programa divendres"
+      },
+      "schedule_sat": {
+        "name": "Programa dissabte"
+      },
+      "schedule_sun": {
+        "name": "Programa diumenge"
+      }
+    }
+  },
+  "selector": {
+    "day": {
+      "options": {
+        "mon": "Dilluns",
+        "tue": "Dimarts",
+        "wed": "Dimecres",
+        "thu": "Dijous",
+        "fri": "Divendres",
+        "sat": "Dissabte",
+        "sun": "Diumenge"
+      }
+    }
+  },
+  "services": {
+    "set_schedule": {
+      "name": "Canvia el programa",
+      "description": "Escriu el programa setmanal d'un o més dies.",
+      "fields": {
+        "days": {
+          "name": "Dies",
+          "description": "Dies que se sobreescriuen."
+        },
+        "schedule": {
+          "name": "Programa",
+          "description": "Hores on canvia el nivell, començant a les 00:00, en hores o mitges hores. Nivells: comfort (T3), eco (T2), frost (T1). Exemple: 00:00 eco, 06:30 comfort, 22:30 eco"
+        }
+      }
+    },
+    "get_schedule": {
+      "name": "Llegeix el programa",
+      "description": "Retorna el programa setmanal del termòstat."
+    },
+    "set_holiday": {
+      "name": "Activa les vacances",
+      "description": "Posa el termòstat en mode vacances fins al dia indicat.",
+      "fields": {
+        "end_date": {
+          "name": "Data de fi",
+          "description": "Últim dia de les vacances."
         }
       }
     }
