@@ -176,6 +176,7 @@ async def main(args: argparse.Namespace) -> int:
             state.pop("raw")
             for k in (
                 "mode",
+                "holiday",
                 "target_temp",
                 "manual_temp",
                 "override",
