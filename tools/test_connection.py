@@ -111,6 +111,16 @@ async def main(args: argparse.Namespace) -> int:
             if args.raw:
                 print("   raw:", json.dumps(braw, indent=1))
 
+        if args.schedule:
+            day, text = args.schedule
+            idx = DAYS.index(day)
+            slots = text_to_slots(text)
+            await api.send(t, protocol.set_program(t.sdid, {idx: slots}))
+            print(f"✅ Programa {day} enviat: {slots_to_text(slots)}")
+            st = await wait_for(api, t, lambda st: st["program"][idx] == slots, timeout=90)
+            ok = st["program"][idx] == slots
+            print(f"{'✅' if ok else '❌'} El núvol diu: {slots_to_text(st['program'][idx])}")
+
         if args.token_info:
             await token_info(session, api)
         if args.push:
@@ -515,6 +525,12 @@ if __name__ == "__main__":
     p.add_argument("--dhw", type=float, help="consigna de l'aigua calenta sanitària (°C)")
     p.add_argument("--season", choices=SEASONS, help="mode estacional de la caldera")
     p.add_argument("--all", action="store_true", help="prova totes les ordres i restaura l'estat")
+    p.add_argument(
+        "--schedule",
+        nargs=2,
+        metavar=("DIA", "PROGRAMA"),
+        help='p. ex. mon "00:00 eco, 07:30 comfort, 08:00 eco"',
+    )
     p.add_argument("--new", action="store_true", help="prova programa, nivells i vacances")
     p.add_argument("--push", type=int, metavar="SEGONS", help="escolta MQTT aquests segons")
     p.add_argument("--token-info", action="store_true", help="durada i renovació del token")
