@@ -8,12 +8,13 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntityDescription,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
 from .coordinator import FerroliCoordinator
-from .entity import FerroliBoilerEntity, boilers_with
+from .entity import FerroliBoilerEntity, FerroliThermostatEntity, boilers_with, thermostats_with
 
 BINARY_SENSORS = (
     BinarySensorEntityDescription(key="flame", icon="mdi:fire"),
@@ -32,12 +33,25 @@ async def async_setup_entry(
         for desc in BINARY_SENSORS
         for box in boilers_with(coordinator, "modulation")
     )
+    async_add_entities(
+        FerroliLowBattery(coordinator, t, "low_battery")
+        for t in thermostats_with(coordinator, "low_battery")
+    )
 
 
 class FerroliBinarySensor(FerroliBoilerEntity, BinarySensorEntity):
     def __init__(self, coordinator, box, description: BinarySensorEntityDescription) -> None:
         super().__init__(coordinator, box, description.key)
         self.entity_description = description
+
+    @property
+    def is_on(self) -> bool | None:
+        return self._state.get(self._key)
+
+
+class FerroliLowBattery(FerroliThermostatEntity, BinarySensorEntity):
+    _attr_device_class = BinarySensorDeviceClass.BATTERY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     @property
     def is_on(self) -> bool | None:

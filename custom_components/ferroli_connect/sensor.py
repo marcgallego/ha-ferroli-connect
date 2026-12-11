@@ -11,13 +11,24 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfPressure, UnitOfTemperature
+from homeassistant.const import (
+    PERCENTAGE,
+    SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+    EntityCategory,
+    UnitOfPressure,
+    UnitOfTemperature,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
 from .coordinator import FerroliCoordinator
-from .entity import FerroliBoilerEntity, boilers_with
+from .entity import (
+    FerroliBoilerEntity,
+    FerroliThermostatEntity,
+    boilers_with,
+    thermostats_with,
+)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -61,6 +72,21 @@ SENSORS: tuple[FerroliSensorDescription, ...] = (
 )
 
 
+THERMOSTAT_SENSORS: tuple[FerroliSensorDescription, ...] = (
+    # Reported by the thermostat; without an outdoor probe it may come from
+    # Ferroli's weather service.
+    _temp("outside_temp"),
+    FerroliSensorDescription(
+        key="wifi_signal",
+        device_class=SensorDeviceClass.SIGNAL_STRENGTH,
+        native_unit_of_measurement=SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
@@ -70,6 +96,11 @@ async def async_setup_entry(
         for desc in SENSORS
         for box in boilers_with(coordinator, desc.key)
     )
+    async_add_entities(
+        FerroliThermostatSensor(coordinator, t, desc)
+        for desc in THERMOSTAT_SENSORS
+        for t in thermostats_with(coordinator, desc.key)
+    )
 
 
 class FerroliSensor(FerroliBoilerEntity, SensorEntity):
@@ -77,6 +108,18 @@ class FerroliSensor(FerroliBoilerEntity, SensorEntity):
 
     def __init__(self, coordinator, box, description: FerroliSensorDescription) -> None:
         super().__init__(coordinator, box, description.key)
+        self.entity_description = description
+
+    @property
+    def native_value(self):
+        return self._state.get(self._key)
+
+
+class FerroliThermostatSensor(FerroliThermostatEntity, SensorEntity):
+    entity_description: FerroliSensorDescription
+
+    def __init__(self, coordinator, thermostat, description: FerroliSensorDescription) -> None:
+        super().__init__(coordinator, thermostat, description.key)
         self.entity_description = description
 
     @property

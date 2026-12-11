@@ -47,7 +47,7 @@ class FerroliBoilerEntity(CoordinatorEntity[FerroliCoordinator]):
         await self.coordinator.api.send(self._box, payload)
         if self._state:
             self._state.update(optimistic)
-            self.async_write_ha_state()
+            self.coordinator.async_update_listeners()
         self.hass.async_create_task(self._delayed_refresh())
 
     async def _delayed_refresh(self) -> None:
@@ -62,4 +62,58 @@ def boilers_with(coordinator: FerroliCoordinator, key: str) -> list[Thermostat]:
         box
         for slug, box in coordinator.boxes.items()
         if data and data.boilers.get(slug, {}).get(key) is not None
+    ]
+
+
+def thermostat_device(thermostat: Thermostat) -> DeviceInfo:
+    return DeviceInfo(
+        identifiers={(DOMAIN, thermostat.unique_id)},
+        name=thermostat.name,
+        manufacturer="Ferroli",
+        model="CONNECT thermostat",
+        sw_version=thermostat.version,
+    )
+
+
+class FerroliThermostatEntity(CoordinatorEntity[FerroliCoordinator]):
+    """An extra entity (not the climate one) on a thermostat device."""
+
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator: FerroliCoordinator, thermostat: Thermostat, key: str) -> None:
+        super().__init__(coordinator)
+        self._thermostat = thermostat
+        self._key = key
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{thermostat.unique_id}_{key}"
+        self._attr_device_info = thermostat_device(thermostat)
+
+    @property
+    def _state(self) -> dict:
+        data = self.coordinator.data
+        return data.thermostats.get(self._thermostat.unique_id, {}) if data else {}
+
+    @property
+    def available(self) -> bool:
+        return super().available and bool(self._state)
+
+    async def _send(self, payload: bytes, **optimistic: Any) -> None:
+        await self.coordinator.api.send(self._thermostat, payload)
+        if self._state:
+            self._state.update(optimistic)
+            self.coordinator.async_update_listeners()
+        self.hass.async_create_task(self._delayed_refresh())
+
+    async def _delayed_refresh(self) -> None:
+        await asyncio.sleep(REFRESH_DELAY)
+        await self.coordinator.async_request_refresh()
+
+
+def thermostats_with(coordinator: FerroliCoordinator, key: str) -> list[Thermostat]:
+    """Thermostats whose state reports `key`."""
+    data = coordinator.data
+    return [
+        t
+        for uid, t in coordinator.thermostats.items()
+        if data and data.thermostats.get(uid, {}).get(key) is not None
     ]
