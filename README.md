@@ -15,8 +15,10 @@ repository's URL with type *Integration* → install **Ferroli CONNECT** → res
 and restart Home Assistant.
 
 Then go to *Settings → Devices & services → Add integration → Ferroli CONNECT*
-and enter the username and password you use in the app. If the password changes,
-Home Assistant asks for the new one (re-authentication). Requires Home Assistant 2025.10 or newer.
+and enter the username and password you use in the app. Home Assistant stores a session
+token that renews itself every month, not the password, unless you tick *Remember password*
+(then it can log in again on its own if the token ever can't be renewed, e.g. after more
+than 30 days offline). If the cloud rejects it, Home Assistant asks for the password again. Requires Home Assistant 2025.10 or newer.
 
 ## Features
 

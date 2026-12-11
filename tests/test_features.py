@@ -413,11 +413,30 @@ async def test_reauth(hass, fake_api):
 
     fake_api.login.side_effect = None
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_PASSWORD: "new"}
+        result["flow_id"], {CONF_PASSWORD: "new", "remember_password": True}
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reauth_successful"
-    assert entry.data[CONF_PASSWORD] == "new"
+    assert entry.data == {
+        CONF_USERNAME: "user@example.com",
+        "token": "jwt-token",
+        CONF_PASSWORD: "new",
+    }
+
+
+async def test_config_flow_remember_password(hass, fake_api):
+    r = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    r = await hass.config_entries.flow.async_configure(
+        r["flow_id"], {**CREDS, "remember_password": True}
+    )
+    assert r["data"] == {**CREDS, "token": "jwt-token"}
+
+
+async def test_existing_entry_keeps_password_and_gets_token(hass, fake_api):
+    entry = await _setup(hass)  # created before 0.3: password only
+    assert entry.data == {**CREDS, "token": "jwt-token"}
 
 
 async def test_auth_failure_starts_reauth(hass, fake_api):

@@ -6,14 +6,22 @@
         "description": "Credencials de l'app mòbil Ferroli CONNECT.",
         "data": {
           "username": "Correu / usuari",
-          "password": "Contrasenya"
+          "password": "Contrasenya",
+          "remember_password": "Recorda la contrasenya"
+        },
+        "data_description": {
+          "remember_password": "Opcional. Home Assistant desa una sessió que es renova sola cada mes. Recorda la contrasenya només si vols que torni a entrar sol quan la sessió no es pugui renovar (per exemple, si Home Assistant ha estat apagat més de 30 dies)."
         }
       },
       "reauth_confirm": {
         "title": "Torna a escriure la contrasenya",
         "description": "El núvol de Ferroli ha rebutjat la contrasenya desada per a {username}.",
         "data": {
-          "password": "Contrasenya"
+          "password": "Contrasenya",
+          "remember_password": "Recorda la contrasenya"
+        },
+        "data_description": {
+          "remember_password": "Opcional. Home Assistant desa una sessió que es renova sola cada mes. Recorda la contrasenya només si vols que torni a entrar sol quan la sessió no es pugui renovar (per exemple, si Home Assistant ha estat apagat més de 30 dies)."
         }
       }
     },

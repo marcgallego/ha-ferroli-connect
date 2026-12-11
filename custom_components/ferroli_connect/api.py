@@ -3,15 +3,25 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import json
 import logging
 import ssl
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
 
-from .const import APP_PREFIX, APP_SLUG, BASE_URL, MIN_SEND_INTERVAL, NEW_WIFI_VERSION
+from .const import (
+    APP_PREFIX,
+    APP_SLUG,
+    BASE_URL,
+    MIN_SEND_INTERVAL,
+    NEW_WIFI_VERSION,
+    TOKEN_REFRESH_MARGIN,
+)
 from .protocol import parse_boiler, parse_thermostat
 
 if TYPE_CHECKING:
@@ -55,11 +65,23 @@ class Thermostat:
 class FerroliApi:
     """Talks HTTP for reading state and MQTT for sending commands."""
 
-    def __init__(self, session: aiohttp.ClientSession, username: str, password: str) -> None:
+    def __init__(
+        self,
+        session: aiohttp.ClientSession,
+        username: str,
+        password: str | None = None,
+        token: str | None = None,
+        on_token: Callable[[str], None] | None = None,
+    ) -> None:
+        """Log in with the password, or reuse a stored token (refreshed automatically).
+
+        on_token is called with every new token, so the owner can store it.
+        """
         self._session = session
         self._username = username
         self._password = password
-        self._token: str | None = None
+        self._token: str | None = token
+        self._on_token = on_token
         self._mqtt: dict[str, Any] | None = None
         self._user_slug: str | None = None
         self._send_lock = asyncio.Lock()
@@ -71,7 +93,20 @@ class FerroliApi:
     def _auth(self) -> str:
         return f"JWT {self._token}"
 
+    @property
+    def token(self) -> str | None:
+        return self._token
+
+    def _set_token(self, token: str) -> None:
+        self._token = token
+        self._mqtt = None
+        if self._on_token is not None:
+            self._on_token(token)
+
     async def login(self) -> None:
+        if not self._password:
+            # Only a token was stored and the cloud rejected it: a new password is needed.
+            raise FerroliAuthError("token expired")
         async with self._session.post(
             BASE_URL + "api/token",
             headers={"APPSLUG": APP_SLUG},
@@ -82,8 +117,35 @@ class FerroliApi:
                 raise FerroliAuthError(body)
             if resp.status >= 300 or "token" not in body:
                 raise FerroliApiError(f"Login failed ({resp.status}): {body}")
-        self._token = body["token"]
-        self._mqtt = None
+        self._set_token(body["token"])
+
+    async def ensure_fresh_token(self) -> None:
+        """Renew the token when it has less than TOKEN_REFRESH_MARGIN left.
+
+        Tokens last 30 days and the refresh endpoint hands out a new 30-day one
+        (checked on a real account), so a stored token never has to expire.
+        """
+        if self._token is None:
+            await self.login()
+            return
+        exp = _token_expiry(self._token)
+        if exp is None or exp - time.time() > TOKEN_REFRESH_MARGIN:
+            return
+        async with self._session.post(
+            BASE_URL + "api/token/refashion",
+            headers={"APPSLUG": APP_SLUG},
+            data={"token": self._token},
+        ) as resp:
+            body = await resp.json(content_type=None)
+            if resp.status in (400, 401, 403):
+                if exp > time.time():
+                    _LOGGER.warning("Token refresh refused (%s), will retry later", resp.status)
+                    return
+                await self.login()  # raises FerroliAuthError without a password
+                return
+            if resp.status >= 300 or "token" not in body:
+                raise FerroliApiError(f"Token refresh failed ({resp.status}): {body}")
+        self._set_token(body["token"])
 
     async def _get(self, path: str, params: dict | None = None, retry: bool = True) -> Any:
         if self._token is None:
@@ -94,8 +156,10 @@ class FerroliApi:
             params=params,
         ) as resp:
             if resp.status == 401 and retry:
-                self._token = None
+                await self.login()
                 return await self._get(path, params, retry=False)
+            if resp.status == 401:
+                raise FerroliAuthError(f"GET {path} -> 401")
             if resp.status >= 300:
                 raise FerroliApiError(f"GET {path} -> {resp.status}: {await resp.text()}")
             return await resp.json(content_type=None)
@@ -181,6 +245,16 @@ class FerroliApi:
                         await asyncio.sleep(2)
             finally:
                 self._last_send = loop.time()
+
+
+def _token_expiry(token: str) -> float | None:
+    """'exp' claim of the JWT (not verified: only used to know when to renew)."""
+    try:
+        body = token.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+        return float(claims["exp"])
+    except (IndexError, KeyError, TypeError, ValueError):
+        return None
 
 
 def _publish(info: dict[str, Any], thermostat: Thermostat, payload: bytes) -> None:

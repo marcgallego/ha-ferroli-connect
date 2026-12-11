@@ -126,3 +126,66 @@ async def test_send_retries_once(hass, aioclient_mock):
         pytest.raises(TimeoutError),
     ):
         await api.send(THERMOSTAT, b"x")
+
+
+def _jwt(exp: float) -> str:
+    import base64
+    import json
+
+    body = base64.urlsafe_b64encode(json.dumps({"exp": exp}).encode()).decode().rstrip("=")
+    return f"h.{body}.s"
+
+
+async def test_token_only_and_refresh(hass, aioclient_mock):
+    import time
+
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+    stored = []
+    fresh = _jwt(time.time() + 30 * 86400)
+    aioclient_mock.post(BASE_URL + "api/token/refashion", json={"token": fresh})
+    session = async_get_clientsession(hass)
+
+    # far from expiry: nothing to do
+    api = FerroliApi(session, "u", token=_jwt(time.time() + 20 * 86400), on_token=stored.append)
+    await api.ensure_fresh_token()
+    assert aioclient_mock.call_count == 0
+
+    # close to expiry: renewed and handed to the owner to store
+    old = _jwt(time.time() + 86400)
+    api = FerroliApi(session, "u", token=old, on_token=stored.append)
+    await api.ensure_fresh_token()
+    assert api.token == fresh and stored == [fresh]
+    assert aioclient_mock.mock_calls[-1][2] == {"token": old}
+
+
+async def test_expired_token_without_password_needs_reauth(hass, aioclient_mock):
+    import time
+
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+    aioclient_mock.post(BASE_URL + "api/token/refashion", status=401, json={})
+    api = FerroliApi(async_get_clientsession(hass), "u", token=_jwt(time.time() - 10))
+    with pytest.raises(FerroliAuthError):
+        await api.ensure_fresh_token()
+
+
+async def test_expired_token_with_password_logs_in(hass, aioclient_mock):
+    import time
+
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+    aioclient_mock.post(BASE_URL + "api/token/refashion", status=401, json={})
+    aioclient_mock.post(BASE_URL + "api/token", json={"token": "new"})
+    api = FerroliApi(async_get_clientsession(hass), "u", "p", token=_jwt(time.time() - 10))
+    await api.ensure_fresh_token()
+    assert api.token == "new"
+
+
+async def test_rejected_token_on_read_without_password(hass, aioclient_mock):
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+    aioclient_mock.get(BASE_URL + "api/mqtt/token", status=401)
+    api = FerroliApi(async_get_clientsession(hass), "u", token="bad")
+    with pytest.raises(FerroliAuthError):
+        await api.get_thermostats()

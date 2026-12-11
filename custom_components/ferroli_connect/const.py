@@ -23,3 +23,7 @@ MODE_OFF = 4
 
 # Firmware versions (hex) >= this use "manual temp" instead of "comfort temp"
 NEW_WIFI_VERSION = 42
+
+# Renew the cloud token (valid 30 days) when less than this is left (seconds)
+TOKEN_REFRESH_MARGIN = 7 * 24 * 3600
+CONF_TOKEN = "token"

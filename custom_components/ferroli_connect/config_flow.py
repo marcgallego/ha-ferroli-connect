@@ -11,16 +11,34 @@ from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import FerroliApi, FerroliAuthError
-from .const import DOMAIN
+from .const import CONF_TOKEN, DOMAIN
 
-SCHEMA = vol.Schema({vol.Required(CONF_USERNAME): str, vol.Required(CONF_PASSWORD): str})
-REAUTH_SCHEMA = vol.Schema({vol.Required(CONF_PASSWORD): str})
+CONF_REMEMBER = "remember_password"
+SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_USERNAME): str,
+        vol.Required(CONF_PASSWORD): str,
+        vol.Optional(CONF_REMEMBER, default=False): bool,
+    }
+)
+REAUTH_SCHEMA = vol.Schema(
+    {vol.Required(CONF_PASSWORD): str, vol.Optional(CONF_REMEMBER, default=False): bool}
+)
+
+
+def _entry_data(username: str, token: str, user_input: dict[str, Any]) -> dict[str, Any]:
+    """Always the token (renewed automatically); the password only if asked to remember it."""
+    data = {CONF_USERNAME: username, CONF_TOKEN: token}
+    if user_input.get(CONF_REMEMBER):
+        data[CONF_PASSWORD] = user_input[CONF_PASSWORD]
+    return data
 
 
 class FerroliConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
-    async def _check(self, username: str, password: str, errors: dict[str, str]) -> bool:
+    async def _check(self, username: str, password: str, errors: dict[str, str]) -> str | None:
+        """Log in and return the token (only the token is stored, not the password)."""
         api = FerroliApi(async_get_clientsession(self.hass), username, password)
         try:
             await api.login()
@@ -31,17 +49,20 @@ class FerroliConfigFlow(ConfigFlow, domain=DOMAIN):
             errors["base"] = "cannot_connect"
         else:
             if thermostats:
-                return True
+                return api.token
             errors["base"] = "no_devices"
-        return False
+        return None
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
             await self.async_set_unique_id(user_input[CONF_USERNAME].lower())
             self._abort_if_unique_id_configured()
-            if await self._check(user_input[CONF_USERNAME], user_input[CONF_PASSWORD], errors):
-                return self.async_create_entry(title=user_input[CONF_USERNAME], data=user_input)
+            username = user_input[CONF_USERNAME]
+            if token := await self._check(username, user_input[CONF_PASSWORD], errors):
+                return self.async_create_entry(
+                    title=username, data=_entry_data(username, token, user_input)
+                )
         return self.async_show_form(step_id="user", data_schema=SCHEMA, errors=errors)
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
@@ -53,15 +74,17 @@ class FerroliConfigFlow(ConfigFlow, domain=DOMAIN):
         entry = self._get_reauth_entry()
         username = entry.data[CONF_USERNAME]
         errors: dict[str, str] = {}
-        if user_input is not None and await self._check(
-            username, user_input[CONF_PASSWORD], errors
+        if user_input is not None and (
+            token := await self._check(username, user_input[CONF_PASSWORD], errors)
         ):
             return self.async_update_reload_and_abort(
-                entry, data_updates={CONF_PASSWORD: user_input[CONF_PASSWORD]}
+                entry, data=_entry_data(username, token, user_input)
             )
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=REAUTH_SCHEMA,
+            data_schema=self.add_suggested_values_to_schema(
+                REAUTH_SCHEMA, {CONF_REMEMBER: CONF_PASSWORD in entry.data}
+            ),
             errors=errors,
             description_placeholders={"username": username},
         )

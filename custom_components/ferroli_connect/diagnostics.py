@@ -16,6 +16,7 @@ from .coordinator import FerroliCoordinator
 TO_REDACT = {
     CONF_USERNAME,
     CONF_PASSWORD,
+    "token",
     "device_code",
     "box_slug",
     "sdid",

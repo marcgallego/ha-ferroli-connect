@@ -57,6 +57,7 @@ class FerroliCoordinator(DataUpdateCoordinator[FerroliData]):
             seconds=PUSH_SCAN_INTERVAL_SECONDS if pushing else SCAN_INTERVAL_SECONDS
         )
         try:
+            await self.api.ensure_fresh_token()
             if not self.thermostats:
                 self.thermostats = {t.unique_id: t for t in await self.api.get_thermostats()}
             data = FerroliData()

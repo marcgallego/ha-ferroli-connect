@@ -10,7 +10,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
 from .api import FerroliApi
-from .const import DOMAIN
+from .const import CONF_TOKEN, DOMAIN
 from .coordinator import FerroliCoordinator
 from .services import async_setup_services
 
@@ -33,11 +33,24 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    username = entry.data[CONF_USERNAME]
+
+    def store_token(token: str) -> None:
+        # The password stays only if the user chose to remember it.
+        if entry.data.get(CONF_TOKEN) != token:
+            hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_TOKEN: token})
+
     api = FerroliApi(
-        async_get_clientsession(hass), entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD]
+        async_get_clientsession(hass),
+        username,
+        password=entry.data.get(CONF_PASSWORD),
+        token=entry.data.get(CONF_TOKEN),
+        on_token=store_token,
     )
     coordinator = FerroliCoordinator(hass, entry, api)
     await coordinator.async_config_entry_first_refresh()
+    if api.token:
+        store_token(api.token)
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await coordinator.async_start_push()

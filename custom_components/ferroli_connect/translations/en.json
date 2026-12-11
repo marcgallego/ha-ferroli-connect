@@ -6,14 +6,22 @@
         "description": "Credentials of the Ferroli CONNECT mobile app.",
         "data": {
           "username": "Email / username",
-          "password": "Password"
+          "password": "Password",
+          "remember_password": "Remember password"
+        },
+        "data_description": {
+          "remember_password": "Optional. Home Assistant keeps a session token that renews itself every month. Remember the password only if you want it to log in again on its own when that token can't be renewed (e.g. Home Assistant was off for more than 30 days)."
         }
       },
       "reauth_confirm": {
         "title": "Re-enter password",
         "description": "The Ferroli cloud rejected the stored password for {username}.",
         "data": {
-          "password": "Password"
+          "password": "Password",
+          "remember_password": "Remember password"
+        },
+        "data_description": {
+          "remember_password": "Optional. Home Assistant keeps a session token that renews itself every month. Remember the password only if you want it to log in again on its own when that token can't be renewed (e.g. Home Assistant was off for more than 30 days)."
         }
       }
     },

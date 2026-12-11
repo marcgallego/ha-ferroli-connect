@@ -144,6 +144,7 @@ def fake_api():
     ):
         api = cls.return_value
         api.login = AsyncMock()
+        api.token = "jwt-token"
         api.get_thermostats = AsyncMock(return_value=[THERMOSTAT])
         api.get_thermostat_state = AsyncMock(side_effect=lambda t: dict(state))
         boiler = parse_boiler(dict(RAW_BOILER))
