@@ -1,0 +1,37 @@
+set_schedule:
+  target:
+    entity:
+      integration: ferroli_connect
+      domain: climate
+  fields:
+    days:
+      required: true
+      example: '["mon", "tue", "wed", "thu", "fri"]'
+      selector:
+        select:
+          multiple: true
+          translation_key: day
+          options: [mon, tue, wed, thu, fri, sat, sun]
+    schedule:
+      required: true
+      example: "00:00 eco, 06:30 comfort, 08:30 frost, 17:00 comfort, 22:30 eco"
+      selector:
+        text:
+          multiline: true
+
+get_schedule:
+  target:
+    entity:
+      integration: ferroli_connect
+      domain: climate
+
+set_holiday:
+  target:
+    entity:
+      integration: ferroli_connect
+      domain: climate
+  fields:
+    end_date:
+      required: true
+      selector:
+        date:

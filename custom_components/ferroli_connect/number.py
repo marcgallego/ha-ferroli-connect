@@ -12,14 +12,14 @@ from homeassistant.components.number import (
     NumberMode,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfTemperature
+from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import protocol
 from .const import DOMAIN
 from .coordinator import FerroliCoordinator
-from .entity import FerroliBoilerEntity, boilers_with
+from .entity import FerroliBoilerEntity, FerroliThermostatEntity, boilers_with, thermostats_with
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -47,6 +47,14 @@ NUMBERS = (
 )
 
 
+# Temperatures of the three programme levels (T3 comfort, T2 eco, T1 frost)
+LEVELS = {
+    "comfort_temp": protocol.LEVEL_COMFORT,
+    "econ_temp": protocol.LEVEL_ECO,
+    "level_frost_temp": protocol.LEVEL_FROST,
+}
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
@@ -55,6 +63,13 @@ async def async_setup_entry(
         FerroliNumber(coordinator, box, desc)
         for desc in NUMBERS
         for box in boilers_with(coordinator, desc.key)
+    )
+    async_add_entities(
+        FerroliLevelTemp(coordinator, t, key, level)
+        for key, level in LEVELS.items()
+        for t in thermostats_with(coordinator, key)
+        # the app only sends the frost level to newer WiFi firmware
+        if key != "level_frost_temp" or t.new_firmware
     )
 
 
@@ -84,3 +99,28 @@ class FerroliNumber(FerroliBoilerEntity, NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         value = round(value)  # the app only sends whole degrees
         await self._send(self.entity_description.command(value), **{self._key: float(value)})
+
+
+class FerroliLevelTemp(FerroliThermostatEntity, NumberEntity):
+    """Temperature used by one level of the weekly programme."""
+
+    _attr_device_class = NumberDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_native_step = 0.5
+    _attr_native_min_value = 3.0
+    _attr_native_max_value = 35.0
+    _attr_mode = NumberMode.BOX
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator, thermostat, key: str, level: int) -> None:
+        super().__init__(coordinator, thermostat, key)
+        self._level = level
+
+    @property
+    def native_value(self) -> float | None:
+        return self._state.get(self._key)
+
+    async def async_set_native_value(self, value: float) -> None:
+        await self._send(
+            protocol.set_level_temp(self._thermostat.sdid, self._level, value), **{self._key: value}
+        )

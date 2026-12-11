@@ -57,7 +57,8 @@ async def test_config_flow_ok(hass, fake_api):
     assert r["type"] is FlowResultType.FORM
     r = await hass.config_entries.flow.async_configure(r["flow_id"], CREDS)
     assert r["type"] is FlowResultType.CREATE_ENTRY
-    assert r["data"] == CREDS
+    # only the token is stored unless "remember password" is ticked
+    assert r["data"] == {CONF_USERNAME: "user@example.com", "token": "jwt-token"}
 
 
 @pytest.mark.parametrize(
