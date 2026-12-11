@@ -120,8 +120,8 @@ def _apply(state: dict, boiler: dict, pkt: bytes) -> None:
         if 0x101D <= flag <= 0x1023 and table is FLAG_TO_KEY:
             state["program"][flag - 0x101D] = decode_program(pkt[p + 4 : p + 4 + length].hex())
         elif flag == 0x101B:
-            end, start, _ = struct.unpack(">IIB", pkt[p + 4 : p + 4 + length])
-            state["holiday"] = {"end": end, "start": start, "enabled": True}
+            end, start, enabled = struct.unpack(">IIB", pkt[p + 4 : p + 4 + length])
+            state["holiday"] = {"end": end, "start": start, "enabled": bool(enabled)}
         elif flag in table:
             key, is_temp = table[flag]
             state[key] = value / 10 if is_temp else (bool(value) if key == "override" else value)

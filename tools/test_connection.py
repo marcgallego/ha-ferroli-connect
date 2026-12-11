@@ -152,8 +152,11 @@ async def main(args: argparse.Namespace) -> int:
         if args.mode or args.temp is not None:
             print(f"\nEnviant ordres a «{t.name}»...")
             if args.mode:
-                await api.send(t, protocol.set_mode(t.sdid, MODES[args.mode]))
+                holiday = (await api.get_thermostat_state(t))["holiday"]
+                await api.send(t, protocol.set_mode(t.sdid, MODES[args.mode], holiday))
                 print(f"✅ Mode {args.mode} enviat")
+                if holiday and holiday["enabled"]:
+                    print("   (i vacances desactivades)")
             if args.temp is not None:
                 mode = (await api.get_thermostat_state(t))["mode"]
                 if args.mode:
@@ -495,13 +498,14 @@ async def run_new(api: FerroliApi, t) -> None:
         return int(dt.datetime(d.year, d.month, d.day, tzinfo=dt.UTC).timestamp())
 
     end = midnight(today + dt.timedelta(days=2))
+    start = midnight(today + dt.timedelta(days=1))
     mode0 = s0["mode"]
     await check(
         "mode vacances fins demà passat",
-        protocol.start_holiday(sdid, end, midnight(today + dt.timedelta(days=1))),
+        protocol.start_holiday(sdid, end, start),
         lambda st: st["mode"] == 2 and (st["holiday"] or {}).get("end") == end,
-        protocol.set_mode(sdid, mode0),
-        lambda st: st["mode"] == mode0,
+        protocol.set_mode(sdid, mode0, {"end": end, "start": start, "enabled": True}),
+        lambda st: st["mode"] == mode0 and not (st["holiday"] or {}).get("enabled"),
     )
 
 

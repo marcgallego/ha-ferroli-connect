@@ -174,6 +174,16 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         mode = HVAC_TO_MODE[hvac_mode]
+        holiday = self._state.get("holiday")
+        if holiday and holiday.get("enabled"):
+            # Leaving holiday mode: switch it off, or the thermostat goes back
+            # into it by itself on the start date.
+            await self._send(
+                protocol.set_mode(self._thermostat.sdid, mode, holiday),
+                mode=mode,
+                holiday={**holiday, "enabled": False},
+            )
+            return
         await self._send(protocol.set_mode(self._thermostat.sdid, mode), mode=mode)
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:

@@ -84,9 +84,18 @@ def _thermostat_id(sdid: str) -> bytes:
     return _msg(FLAG_THERMOSTAT_ID, bytes.fromhex(sdid))
 
 
-def set_mode(sdid: str, mode: int) -> bytes:
-    """Change thermostat work mode (0 auto, 1 manual, 4 off/frost)."""
-    return _packet(TYPE_CONTROL, [_msg(FLAG_WORK_MODE, _byte(mode)), _thermostat_id(sdid)])
+def set_mode(sdid: str, mode: int, holiday: dict | None = None) -> bytes:
+    """Change thermostat work mode (0 auto, 1 manual, 4 off/frost).
+
+    Pass the current holiday dict to switch it off in the same packet. The app
+    leaves it enabled, and the thermostat then goes back into holiday mode on
+    its own when the start date comes.
+    """
+    msgs = [_msg(FLAG_WORK_MODE, _byte(mode)), _thermostat_id(sdid)]
+    if holiday and holiday.get("enabled"):
+        data = struct.pack(">IIB", holiday["end"], holiday["start"], 0)
+        msgs.append(_msg(FLAG_HOLIDAY, data))
+    return _packet(TYPE_CONTROL, msgs)
 
 
 def set_manual_temp(sdid: str, temp: float, new_firmware: bool) -> bytes:

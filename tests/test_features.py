@@ -7,10 +7,13 @@ from unittest.mock import MagicMock, patch
 import pytest
 from homeassistant import config_entries
 from homeassistant.components.climate import (
+    ATTR_HVAC_MODE,
     ATTR_PRESET_MODE,
     PRESET_AWAY,
     PRESET_NONE,
+    SERVICE_SET_HVAC_MODE,
     SERVICE_SET_PRESET_MODE,
+    HVACMode,
 )
 from homeassistant.components.climate import DOMAIN as CLIMATE
 from homeassistant.const import ATTR_ENTITY_ID, CONF_PASSWORD, CONF_USERNAME
@@ -242,7 +245,32 @@ async def test_holiday_preset_and_date(hass, fake_api):
         {ATTR_ENTITY_ID: CLIMATE_ID, ATTR_PRESET_MODE: PRESET_NONE},
         blocking=True,
     )
-    assert _last(fake_api)[0x100F] == b"\x00"
+    # leaving holiday mode also switches the holiday off, in the same packet
+    msgs = _last(fake_api)
+    assert msgs[0x100F] == b"\x00"
+    assert msgs[0x101B] == struct.pack(
+        ">IIB", _midnight(later), _midnight(today + timedelta(days=1)), 0
+    )
+    assert fake_api.state["holiday"]["enabled"] is False
+
+    # with the holiday off, a mode change carries no holiday data
+    await hass.services.async_call(
+        CLIMATE,
+        SERVICE_SET_HVAC_MODE,
+        {ATTR_ENTITY_ID: CLIMATE_ID, ATTR_HVAC_MODE: HVACMode.HEAT},
+        blocking=True,
+    )
+    assert set(_last(fake_api)) == {0x100F, 0x0017}
+
+
+def test_set_mode_clears_enabled_holiday_only():
+    on = {"end": 2000, "start": 1000, "enabled": True}
+    assert _messages(protocol.set_mode("0a1b2c3d", 1, on))[0x101B] == struct.pack(
+        ">IIB", 2000, 1000, 0
+    )
+    off = {**on, "enabled": False}
+    assert 0x101B not in _messages(protocol.set_mode("0a1b2c3d", 1, off))
+    assert 0x101B not in _messages(protocol.set_mode("0a1b2c3d", 1))
 
 
 async def test_holiday_service(hass, fake_api):

@@ -30,6 +30,8 @@ than 30 days offline). If the cloud rejects it, Home Assistant asks for the pass
 
 - Preset **away** = holiday mode (2). It runs until the date in the *Holiday end* entity
   (default: the day after tomorrow), or call `ferroli_connect.set_holiday`.
+  Leaving holiday mode from Home Assistant also switches the holiday off. The official app
+  leaves it on, and the thermostat then goes back into holiday mode by itself on the start date.
 - Changes arrive within seconds over a persistent MQTT connection, like in the app;
   the cloud is also polled every 60 s as a fallback.
 
