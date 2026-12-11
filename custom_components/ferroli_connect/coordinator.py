@@ -13,7 +13,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import FerroliApi, FerroliApiError, FerroliAuthError, Thermostat
-from .const import DOMAIN, SCAN_INTERVAL_SECONDS
+from .const import DOMAIN, PUSH_SCAN_INTERVAL_SECONDS, SCAN_INTERVAL_SECONDS
 from .protocol import parse_boiler, parse_packet, parse_thermostat
 from .push import RECONNECT_AFTER_AUTH_FAILURE, FerroliPush
 
@@ -52,6 +52,10 @@ class FerroliCoordinator(DataUpdateCoordinator[FerroliData]):
         return {t.box_slug: t for t in self.thermostats.values()}
 
     async def _async_update_data(self) -> FerroliData:
+        pushing = self.push is not None and self.push.connected
+        self.update_interval = timedelta(
+            seconds=PUSH_SCAN_INTERVAL_SECONDS if pushing else SCAN_INTERVAL_SECONDS
+        )
         try:
             if not self.thermostats:
                 self.thermostats = {t.unique_id: t for t in await self.api.get_thermostats()}

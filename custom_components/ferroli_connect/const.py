@@ -8,6 +8,8 @@ APP_SLUG = "d970e7bd-35f6-46ee-8943-c32c77bc67aa"
 APP_PREFIX = "apps/topiot_ferroli_temperature_controller"
 
 SCAN_INTERVAL_SECONDS = 60
+# While the MQTT connection is up the boxes push changes, so poll much less often.
+PUSH_SCAN_INTERVAL_SECONDS = 600
 
 # Seconds between two MQTT commands; the WiFi box drops packets sent closer together.
 MIN_SEND_INTERVAL = 5.0

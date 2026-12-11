@@ -314,6 +314,12 @@ async def test_push_packets_update_state(hass, fake_api):
     await hass.async_block_till_done()
     assert hass.states.get("sensor.ferroli_boiler_modulation").state == "77"
 
+    # polling slows down while push is connected
+    assert coordinator.update_interval == timedelta(seconds=60)
+    fake_api.push_cls.return_value.connected = True
+    await coordinator.async_refresh()
+    assert coordinator.update_interval == timedelta(seconds=600)
+
     assert await hass.config_entries.async_unload(entry.entry_id)
     fake_api.push_cls.return_value.stop.assert_called()
 
