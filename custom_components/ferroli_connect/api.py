@@ -7,12 +7,15 @@ import logging
 import ssl
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import aiohttp
 
 from .const import APP_PREFIX, APP_SLUG, BASE_URL, MIN_SEND_INTERVAL, NEW_WIFI_VERSION
 from .protocol import parse_boiler, parse_thermostat
+
+if TYPE_CHECKING:
+    from .push import FerroliPush
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -61,6 +64,7 @@ class FerroliApi:
         self._user_slug: str | None = None
         self._send_lock = asyncio.Lock()
         self._last_send = 0.0
+        self.push: FerroliPush | None = None
 
     # ------------------------------------------------------------------ HTTP
     @property
@@ -95,6 +99,11 @@ class FerroliApi:
             if resp.status >= 300:
                 raise FerroliApiError(f"GET {path} -> {resp.status}: {await resp.text()}")
             return await resp.json(content_type=None)
+
+    async def mqtt_info(self, refresh: bool = False) -> dict[str, Any]:
+        if refresh:
+            self._mqtt = None
+        return await self._mqtt_info()
 
     async def _mqtt_info(self) -> dict[str, Any]:
         if self._mqtt is None:
@@ -154,9 +163,13 @@ class FerroliApi:
                 await asyncio.sleep(wait)
             try:
                 for attempt in range(2):
-                    info = await self._mqtt_info()
+                    push = self.push
                     try:
-                        await loop.run_in_executor(None, _publish, info, thermostat, payload)
+                        if attempt == 0 and push is not None and push.connected:
+                            await loop.run_in_executor(None, push.publish, thermostat, payload)
+                        else:
+                            info = await self._mqtt_info()
+                            await loop.run_in_executor(None, _publish, info, thermostat, payload)
                         return
                     except Exception as err:
                         # Token may have expired, or the broker timed out (seen in

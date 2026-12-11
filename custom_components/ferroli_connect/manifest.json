@@ -7,10 +7,10 @@
   "config_flow": true,
   "documentation": "https://github.com/marcgallego/ha-ferroli-connect",
   "integration_type": "hub",
-  "iot_class": "cloud_polling",
+  "iot_class": "cloud_push",
   "issue_tracker": "https://github.com/marcgallego/ha-ferroli-connect/issues",
   "requirements": [
-    "paho-mqtt>=1.6.1"
+    "paho-mqtt>=2.0.0"
   ],
   "version": "0.2.0"
 }
