@@ -32,6 +32,8 @@ than 30 days offline). If the cloud rejects it, Home Assistant asks for the pass
   (default: the day after tomorrow), or call `ferroli_connect.set_holiday`.
   Leaving holiday mode from Home Assistant also switches the holiday off. The official app
   leaves it on, and the thermostat then goes back into holiday mode by itself on the start date.
+- Preset **eco** holds the eco temperature (manual mode) until you change something or pick
+  preset **none**, which brings back the previous mode and temperature.
 - Changes arrive within seconds over a persistent MQTT connection, like in the app;
   the cloud is also polled every 60 s as a fallback.
 
@@ -44,6 +46,21 @@ than 30 days offline). If the cloud rejects it, Home Assistant asks for the pass
 | Holiday end | date |
 | Outside temperature (from the thermostat; without an outdoor probe it may come from Ferroli's weather service) | sensor |
 | Battery (low), WiFi signal (disabled by default) | binary sensor / sensor |
+| Heating time today (hours the thermostat asked for heat, from midnight) | sensor |
+| Home/Away assist (only when people are chosen, see below) | switch |
+
+### Home/Away assist
+
+Like Nest Eco. In **Settings → Devices & services → Ferroli CONNECT → Configure**, pick the
+people to follow (persons, device trackers, or binary sensors where on = home), the eco
+temperature (default 16 °C) and how long everyone must be away first (default 10 minutes).
+
+- When everyone is away, each thermostat switches to manual at the eco temperature
+  (holiday and off are left alone).
+- When someone comes back, the previous mode and temperature return. If you changed the
+  thermostat while away, your change is kept.
+- Presence that is unknown or unavailable counts as home, so nothing changes by mistake.
+- The *Home/Away assist* switch pauses it per thermostat.
 
 ### Weekly schedule
 

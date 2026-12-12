@@ -66,6 +66,9 @@
       },
       "wifi_signal": {
         "name": "WiFi signal"
+      },
+      "heating_today": {
+        "name": "Heating time today"
       }
     },
     "binary_sensor": {
@@ -136,6 +139,11 @@
       "schedule_sun": {
         "name": "Schedule Sunday"
       }
+    },
+    "switch": {
+      "away_assist": {
+        "name": "Home/Away assist"
+      }
     }
   },
   "selector": {
@@ -177,6 +185,23 @@
         "end_date": {
           "name": "End date",
           "description": "Last day of the holiday."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Home/Away assist",
+        "description": "Like Nest Eco: when everyone below is away, each thermostat holds the eco temperature; when someone comes back, the previous setting returns. Leave the list empty to turn it off. The Eco preset does the same by hand.",
+        "data": {
+          "presence_entities": "People to follow",
+          "away_temperature": "Eco temperature",
+          "away_delay": "Wait before going eco"
+        },
+        "data_description": {
+          "presence_entities": "Persons or device trackers (home/away), or binary sensors (on = home).",
+          "away_delay": "Minutes everyone must stay away first, so a quick trip out changes nothing."
         }
       }
     }
