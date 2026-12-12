@@ -8,6 +8,7 @@ from typing import Any
 
 from homeassistant.components.climate import (
     PRESET_AWAY,
+    PRESET_ECO,
     PRESET_NONE,
     ClimateEntity,
     ClimateEntityFeature,
@@ -57,7 +58,7 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.5
     _attr_hvac_modes = [HVACMode.AUTO, HVACMode.HEAT, HVACMode.OFF]
-    _attr_preset_modes = [PRESET_NONE, PRESET_AWAY]
+    _attr_preset_modes = [PRESET_NONE, PRESET_ECO, PRESET_AWAY]
     _attr_supported_features = (
         ClimateEntityFeature.TARGET_TEMPERATURE
         | ClimateEntityFeature.PRESET_MODE
@@ -97,7 +98,15 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
 
     @property
     def preset_mode(self) -> str | None:
-        return PRESET_AWAY if self._state.get("mode") == MODE_HOLIDAY else PRESET_NONE
+        if self._state.get("mode") == MODE_HOLIDAY:
+            return PRESET_AWAY
+        if self.coordinator.presence and self.coordinator.presence.is_eco(self._uid):
+            return PRESET_ECO
+        return PRESET_NONE
+
+    @property
+    def _uid(self) -> str:
+        return self._thermostat.unique_id
 
     @property
     def native_target_temperature(self) -> float | None:
@@ -187,7 +196,14 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
         await self._send(protocol.set_mode(self._thermostat.sdid, mode), mode=mode)
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
-        if preset_mode == PRESET_AWAY:
+        presence = self.coordinator.presence
+        if preset_mode == PRESET_ECO:
+            if self._state.get("mode") == MODE_HOLIDAY:
+                await self.async_set_hvac_mode(HVACMode.AUTO)
+            await presence.async_eco(self._uid, by_hand=True)
+        elif preset_mode == PRESET_NONE and presence and presence.is_eco(self._uid):
+            await presence.async_restore(self._uid)
+        elif preset_mode == PRESET_AWAY:
             end = self.coordinator.pending_holiday_end.get(
                 self._thermostat.unique_id
             ) or _today() + timedelta(days=2)

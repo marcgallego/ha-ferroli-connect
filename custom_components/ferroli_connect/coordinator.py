@@ -45,6 +45,8 @@ class FerroliCoordinator(DataUpdateCoordinator[FerroliData]):
         self._restarting = False
         # Holiday end chosen in HA before holiday mode is switched on (thermostat uid -> date)
         self.pending_holiday_end: dict[str, date] = {}
+        # Home/Away assist, set up right after the coordinator
+        self.presence = None
 
     @property
     def boxes(self) -> dict[str, Thermostat]:
