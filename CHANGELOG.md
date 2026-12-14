@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.6.0...v0.7.0) (2026-12-14)
+
+
+### Features
+
+* heat up before arriving when someone heads home ([#15](https://github.com/marcgallego/ha-ferroli-connect/issues/15)) ([ddbe78b](https://github.com/marcgallego/ha-ferroli-connect/commit/ddbe78b639c467d2fb166be4f076ecff8bf9aa31))
+
 ## [0.6.0](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.5.3...v0.6.0) (2026-12-14)
 
 
