@@ -18,11 +18,16 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.start import async_at_started
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 
 CHECK_EVERY = timedelta(hours=1)
+# The hourly check can fire a moment before a full hour since the first one.
+SLACK = timedelta(minutes=5)
+STORAGE_VERSION = 1
 # A phone that is off, asleep or out of coverage stops reporting for a while, and
 # accuracy gets worse indoors: only warn when it lasts. Something switched off
 # in the app (missing or disabled sensor) is warned about straight away.
@@ -131,18 +136,38 @@ def wanted_issues(hass: HomeAssistant, people: list[str]) -> dict[str, tuple[str
 
 
 class ActivityCheck:
-    """Keep the repair issues up to date (at start, hourly, and when sensors change)."""
+    """Keep the repair issues up to date (at start, hourly, and when sensors change).
 
-    def __init__(self, hass: HomeAssistant, people: list[str]) -> None:
+    When each problem was first seen is stored, so a restart or reload doesn't
+    start the wait over (it would never end for someone who restarts often).
+    """
+
+    def __init__(self, hass: HomeAssistant, entry_id: str, people: list[str]) -> None:
         self.hass = hass
         self.people = people
         self._raised: set[str] = set()
         self._since: dict[str, datetime] = {}  # issue id -> first seen, while it lasts
+        self._store: Store[dict] = Store(
+            hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}.activity_check"
+        )
         self._unsubs: list[CALLBACK_TYPE] = []
+        self._stopped = False
+
+    async def async_start(self) -> None:
+        if not self.people:
+            await self._store.async_remove()
+            return
+        stored = (await self._store.async_load() or {}).get("since", {})
+        for issue, when in stored.items():
+            if (parsed := dt_util.parse_datetime(when)) is not None:
+                self._since[issue] = parsed
+        # Phones' locations are only there once Home Assistant has started: checking
+        # before would forget what was being waited on.
+        self._unsubs.append(async_at_started(self.hass, self._started))
 
     @callback
-    def async_start(self) -> None:
-        if not self.people:
+    def _started(self, _hass: HomeAssistant | None = None) -> None:
+        if self._stopped:
             return
         self._unsubs += [
             async_track_time_interval(self.hass, self._check, CHECK_EVERY),
@@ -156,6 +181,7 @@ class ActivityCheck:
 
     @callback
     def async_stop(self) -> None:
+        self._stopped = True
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
@@ -167,11 +193,16 @@ class ActivityCheck:
     def _check(self, _event: Event | None = None) -> None:
         now = dt_util.utcnow()
         found = wanted_issues(self.hass, self.people)
-        self._since = {i: self._since.get(i, now) for i in found}
+        since = {i: self._since.get(i, now) for i in found}
+        if since != self._since:
+            self._since = since
+            self._store.async_delay_save(
+                lambda: {"since": {i: t.isoformat() for i, t in self._since.items()}}, 0
+            )
         wanted = {
             issue: (key, placeholders)
             for issue, (key, placeholders, grace) in found.items()
-            if now - self._since[issue] >= grace
+            if now - self._since[issue] >= grace - SLACK
         }
         for issue in self._raised - set(wanted):
             ir.async_delete_issue(self.hass, DOMAIN, issue)
