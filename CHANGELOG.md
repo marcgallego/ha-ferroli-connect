@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.9.1...v0.10.0) (2026-12-14)
+
+
+### Features
+
+* heating water temperature from the outside temperature ([#23](https://github.com/marcgallego/ha-ferroli-connect/issues/23)) ([6a30196](https://github.com/marcgallego/ha-ferroli-connect/commit/6a30196e8360c895ec72157a40be0b94ecb9c407))
+
 ## [0.9.1](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.9.0...v0.9.1) (2026-12-14)
 
 
