@@ -254,7 +254,7 @@ class FerroliHeatingState(FerroliThermostatEntity, SensorEntity):
         if scheduler is None or uid in scheduler.held:
             return "manual"
         phase = scheduler.phase.get(uid) if scheduler.is_active(uid) else None
-        if phase in ("night", "sleep"):
+        if phase == "night":
             return "night"
         if phase in ("comfort", "preheat"):
             return "comfort"  # warming up early for a block counts as the block

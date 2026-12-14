@@ -9,11 +9,6 @@ It starts heating early so the comfort temperature is reached when a block
 starts. How long that takes is learned from the room temperature while heating
 up, and adjusted for the outside temperature (met.no or any sensor).
 
-Sleep: from a set time (22:00), when a chosen phone goes into sleep, focus or
-airplane mode, heating goes to the night temperature even inside a block. It
-ends when they all leave that mode, or in the morning when the schedule wants
-heat again. Without a schedule, waking up brings back the temperature from before.
-
 A temperature set by hand (in Home Assistant, the app or on the thermostat)
 holds until the next change of the schedule. Holiday and off (also when nobody
 is home) win over the schedule: it only drives the thermostat in manual mode.
@@ -24,10 +19,10 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
-from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.storage import Store
@@ -38,11 +33,8 @@ from .const import (
     CONF_NIGHT_TEMP,
     CONF_OUTSIDE,
     CONF_SCHEDULE,
-    CONF_SLEEP,
-    CONF_SLEEP_AFTER,
     DEFAULT_COMFORT_TEMP,
     DEFAULT_NIGHT_TEMP,
-    DEFAULT_SLEEP_AFTER,
     DOMAIN,
     MODE_MANUAL,
 )
@@ -62,11 +54,8 @@ LEARN_WEIGHT = 0.3
 # Our own commands can come back late from the cloud: not a change by hand.
 OWN_ECHO = timedelta(seconds=90)
 
-COMFORT, NIGHT, PREHEAT, SLEEP = "comfort", "night", "preheat", "sleep"
+COMFORT, NIGHT, PREHEAT = "comfort", "night", "preheat"
 HEAT_PHASES = (COMFORT, PREHEAT)
-# Going to sleep only counts from the set time until this time of the morning.
-SLEEP_UNTIL = time(5, 0)
-NOT_ASLEEP = ("", STATE_OFF, STATE_UNKNOWN, STATE_UNAVAILABLE, "false", "none")
 
 
 @dataclass
@@ -86,12 +75,6 @@ class ScheduleManager:
         self.schedule_entity: str | None = options.get(CONF_SCHEDULE)
         self.outside_entity: str | None = options.get(CONF_OUTSIDE)
         self.night_temp: float = options.get(CONF_NIGHT_TEMP, DEFAULT_NIGHT_TEMP)
-        self.sleep_entities: list[str] = list(options.get(CONF_SLEEP) or [])
-        self.sleep_after: time = dt_util.parse_time(
-            options.get(CONF_SLEEP_AFTER) or DEFAULT_SLEEP_AFTER
-        ) or time(22, 0)
-        self.asleep = False
-        self._before_sleep: dict[str, float] = {}  # without a schedule: restored on waking
         entry_id = coordinator.config_entry.entry_id
         self._store: Store[dict] = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}.schedule")
         self.comfort: dict[str, float] = {}
@@ -106,7 +89,7 @@ class ScheduleManager:
 
     @property
     def enabled(self) -> bool:
-        return bool(self.schedule_entity or self.sleep_entities)
+        return bool(self.schedule_entity)
 
     @property
     def has_schedule(self) -> bool:
@@ -122,15 +105,12 @@ class ScheduleManager:
         self.held = set(stored.get("held", []))
         self.phase = stored.get("phase", {})
         self._heatup = {uid: _Heatup(**h) for uid, h in stored.get("heatup", {}).items()}
-        self.asleep = stored.get("asleep", False)
-        self._before_sleep = stored.get("before_sleep", {})
 
     async def async_start(self) -> None:
         if not self.enabled:
             return
-        watched = [e for e in [self.schedule_entity, *self.sleep_entities] if e]
         self._unsubs += [
-            async_track_state_change_event(self.hass, watched, self._changed),
+            async_track_state_change_event(self.hass, [self.schedule_entity], self._changed),
             async_track_time_interval(self.hass, self._tick, TICK),
             self.coordinator.async_add_listener(self._coordinator_update),
         ]
@@ -151,8 +131,6 @@ class ScheduleManager:
                 "held": sorted(self.held),
                 "phase": self.phase,
                 "heatup": {uid: asdict(h) for uid, h in self._heatup.items()},
-                "asleep": self.asleep,
-                "before_sleep": self._before_sleep,
             }
         )
 
@@ -231,32 +209,7 @@ class ScheduleManager:
     def _temp_key(self, uid: str) -> str:
         return "manual_temp" if self.coordinator.thermostats[uid].new_firmware else "comfort_temp"
 
-    def _phone_asleep(self) -> bool:
-        states = [self.hass.states.get(e) for e in self.sleep_entities]
-        return any(s is not None and s.state.lower() not in NOT_ASLEEP for s in states)
-
-    def _bedtime(self) -> bool:
-        now = dt_util.now().time()
-        return now >= self.sleep_after or now < SLEEP_UNTIL
-
-    def _update_sleep(self) -> bool:
-        """Work out whether everyone went to bed. True if it changed."""
-        if not self.sleep_entities or not self._phone_asleep():
-            asleep = False
-        elif not self.asleep:
-            asleep = self._bedtime()
-        else:
-            # Morning: the schedule wants heat again, even if a phone stays in sleep mode.
-            asleep = self._bedtime() or self._schedule_phase(None) not in HEAT_PHASES
-        if asleep == self.asleep:
-            return False
-        _LOGGER.info("Sleep mode %s", "on: night temperature" if asleep else "off")
-        self.asleep = asleep
-        return True
-
     def wanted_phase(self, uid: str) -> str | None:
-        if self.asleep:
-            return SLEEP
         return self._schedule_phase(uid)
 
     def _schedule_phase(self, uid: str | None) -> str | None:
@@ -275,7 +228,7 @@ class ScheduleManager:
         phase = self.phase.get(uid)
         if phase is None:
             return None
-        return self.night_temp if phase in (NIGHT, SLEEP) else self.comfort_temp(uid)
+        return self.night_temp if phase == NIGHT else self.comfort_temp(uid)
 
     def _in_charge(self, uid: str) -> bool:
         """The schedule drives this thermostat now (manual mode, not held)."""
@@ -334,26 +287,16 @@ class ScheduleManager:
         """Work out each thermostat's phase and send the temperature if needed."""
         if not self.enabled:
             return
-        if self._update_sleep():
-            await self._save()
         for uid, t in self.coordinator.thermostats.items():
             phase, old = self.wanted_phase(uid), self.phase.get(uid)
             if phase != old:
                 _LOGGER.debug("%s: schedule %s -> %s", t.name, old, phase)
                 self.phase[uid] = phase
-                was_held = uid in self.held
                 self.held.discard(uid)  # a hand-set temperature lasts until here
-                if phase == SLEEP and old is None:
-                    # No schedule: remember what to go back to on waking.
-                    state = self._state(uid)
-                    if state.get("mode") == MODE_MANUAL and state.get(self._temp_key(uid)):
-                        self._before_sleep[uid] = state[self._temp_key(uid)]
-                elif old is None and phase is not None:
+                if old is None and phase is not None:
                     # Schedule just chosen (or first start): don't overwrite what the
                     # thermostat has now; the schedule takes over at its next change.
                     self._adopt(uid)
-                if old == SLEEP and phase is None:
-                    await self._wake_without_schedule(uid, was_held)
                 if phase in HEAT_PHASES and old not in HEAT_PHASES:
                     self._start_heatup(uid)
                 await self._save()
@@ -370,23 +313,6 @@ class ScheduleManager:
                 t, protocol.set_manual_temp(t.sdid, target, t.new_firmware), **{key: target}
             )
         self._notify()
-
-    async def _wake_without_schedule(self, uid: str, was_held: bool) -> None:
-        before = self._before_sleep.pop(uid, None)
-        state = self._state(uid)
-        key = self._temp_key(uid)
-        if (
-            before is None
-            or was_held
-            or state.get("mode") != MODE_MANUAL
-            or state.get(key) != self.night_temp
-        ):
-            return  # changed by hand during the night: leave it
-        t = self.coordinator.thermostats[uid]
-        _LOGGER.info("Awake: %s back to %s °C", t.name, before)
-        await self.coordinator.async_command(
-            t, protocol.set_manual_temp(t.sdid, before, t.new_firmware), **{key: before}
-        )
 
     def _adopt(self, uid: str) -> None:
         state = self._state(uid)
