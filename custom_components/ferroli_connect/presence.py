@@ -11,6 +11,7 @@ still restores it.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable
 from datetime import timedelta
@@ -21,7 +22,7 @@ from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.storage import Store
 
-from . import protocol
+from . import entity, protocol
 from .const import (
     CONF_AWAY_DELAY,
     CONF_AWAY_TEMP,
@@ -226,4 +227,10 @@ class PresenceManager:
     def _updated(self) -> None:
         self.coordinator.async_update_listeners()
         self._notify()
-        self.hass.async_create_task(self.coordinator.async_request_refresh())
+        # The cloud needs a few seconds to show a command: reading it straight
+        # away would bring back the old values for a moment.
+        self.hass.async_create_task(self._delayed_refresh())
+
+    async def _delayed_refresh(self) -> None:
+        await asyncio.sleep(entity.REFRESH_DELAY)
+        await self.coordinator.async_request_refresh()
