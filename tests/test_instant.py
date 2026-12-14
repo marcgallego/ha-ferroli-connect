@@ -9,7 +9,10 @@ from homeassistant.components.climate import DOMAIN as CLIMATE
 from homeassistant.const import ATTR_ENTITY_ID, CONF_PASSWORD, CONF_USERNAME
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.ferroli_connect import protocol
 from custom_components.ferroli_connect.const import DOMAIN
+
+from .conftest import THERMOSTAT
 
 CLIMATE_ID = "climate.sala"
 CREDS = {CONF_USERNAME: "user@example.com", CONF_PASSWORD: "secret"}
@@ -72,15 +75,44 @@ async def test_stale_cloud_does_not_undo_a_change(hass, fake_api):
     assert fake_api.get_thermostat_state.await_count > 1
     assert _target(hass) == 23
 
-    # the cloud catches up: nothing pending any more
-    stale["manual_temp"] = 23.0
+    # the cloud catches up, then reports the old value again: still not undone
     coordinator = hass.data[DOMAIN][next(iter(hass.data[DOMAIN]))]
+    stale["manual_temp"] = 23.0
     await coordinator.async_refresh()
-    assert coordinator._pending[(False, next(iter(coordinator.thermostats)))] == {}
+    stale["manual_temp"] = 16.0
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert _target(hass) == 23
 
-    # a later change made elsewhere is shown as usual
-    stale["manual_temp"] = 18.0
-    await coordinator.async_refresh()
+
+def _pushed(coordinator, temp: float) -> None:
+    """The thermostat reports its manual temperature over MQTT."""
+    pkt = protocol.set_manual_temp(THERMOSTAT.sdid, temp, THERMOSTAT.new_firmware)
+    coordinator.handle_packet(THERMOSTAT.device_code, pkt)
+
+
+async def test_change_on_the_thermostat_is_shown(hass, fake_api):
+    fake_api.push_cls.return_value.connected = True
+    coordinator = await _setup(hass)
+    stale = dict(fake_api.state)
+    fake_api.get_thermostat_state.side_effect = lambda t: dict(stale)
+    await hass.services.async_call(
+        CLIMATE,
+        SERVICE_SET_TEMPERATURE,
+        {ATTR_ENTITY_ID: CLIMATE_ID, ATTR_TEMPERATURE: 23},
+        blocking=True,
+    )
+    # an earlier value pushed before the thermostat took ours: ignored
+    _pushed(coordinator, 19)
+    await hass.async_block_till_done()
+    assert _target(hass) == 23
+
+    _pushed(coordinator, 23)  # confirmed
+    await coordinator.async_refresh()  # the cloud is still behind
+    await hass.async_block_till_done()
+    assert _target(hass) == 23
+
+    _pushed(coordinator, 18)  # then someone turns the thermostat down
     await hass.async_block_till_done()
     assert _target(hass) == 18
 
