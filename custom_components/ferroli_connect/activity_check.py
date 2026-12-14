@@ -10,7 +10,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from homeassistant.const import EVENT_STATE_CHANGED, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
@@ -18,10 +18,19 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 
 CHECK_EVERY = timedelta(hours=1)
+# A phone that is off, asleep or out of coverage stops reporting for a while, and
+# accuracy gets worse indoors: only warn when it lasts. Something switched off
+# in the app (missing or disabled sensor) is warned about straight away.
+GRACE = {
+    "activity_off": timedelta(hours=12),
+    "imprecise_location": timedelta(hours=6),
+    "no_location": timedelta(hours=1),
+}
 ACTIVITY = "detected_activity"
 # Approximate location (precise location off) reports an accuracy of a few km.
 IMPRECISE_M = 1500
@@ -38,10 +47,14 @@ def _trackers(hass: HomeAssistant, person: str) -> list[str]:
     )
 
 
-def phones_without_activity(hass: HomeAssistant, people: list[str]) -> dict[str, str]:
-    """Android phones (device id -> name) of these people with no detected activity."""
+def phones_without_activity(hass: HomeAssistant, people: list[str]) -> dict[str, tuple[str, bool]]:
+    """Android phones of these people with no detected activity.
+
+    device id -> (name, switched off for sure). Not for sure: the sensor is on but
+    hasn't reported (phone off or offline), which only matters if it lasts.
+    """
     entities, devices = er.async_get(hass), dr.async_get(hass)
-    missing: dict[str, str] = {}
+    missing: dict[str, tuple[str, bool]] = {}
     for person in people:
         for tracker in _trackers(hass, person):
             entry = entities.async_get(tracker)
@@ -58,14 +71,13 @@ def phones_without_activity(hass: HomeAssistant, people: list[str]) -> dict[str,
                 ),
                 None,
             )
-            state = hass.states.get(activity.entity_id) if activity else None
-            if (
-                activity is None
-                or activity.disabled_by is not None
-                or state is None
-                or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
-            ):
-                missing[device.id] = device.name_by_user or device.name or tracker
+            name = device.name_by_user or device.name or tracker
+            if activity is None or activity.disabled_by is not None:
+                missing[device.id] = (name, True)
+                continue
+            state = hass.states.get(activity.entity_id)
+            if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                missing[device.id] = (name, False)
     return missing
 
 
@@ -93,19 +105,28 @@ def _name(hass: HomeAssistant, entity_id: str) -> str:
     return state.name if state is not None else entity_id
 
 
-def wanted_issues(hass: HomeAssistant, people: list[str]) -> dict[str, tuple[str, dict]]:
-    """issue id -> (translation key, placeholders)."""
-    issues: dict[str, tuple[str, dict]] = {}
+def wanted_issues(hass: HomeAssistant, people: list[str]) -> dict[str, tuple[str, dict, timedelta]]:
+    """issue id -> (translation key, placeholders, how long it must last first)."""
+    issues: dict[str, tuple[str, dict, timedelta]] = {}
     for person in people:
         if hass.states.get(person) is None or person.startswith("binary_sensor."):
             continue  # not there yet, or a presence sensor without location by design
         located, imprecise = _location(hass, person)
         if not located:
-            issues[f"no_location_{person}"] = ("no_location", {"person": _name(hass, person)})
+            issues[f"no_location_{person}"] = (
+                "no_location",
+                {"person": _name(hass, person)},
+                GRACE["no_location"],
+            )
         for tracker in imprecise:
-            issues[f"imprecise_{tracker}"] = ("imprecise_location", {"phone": _name(hass, tracker)})
-    for device_id, name in phones_without_activity(hass, people).items():
-        issues[f"activity_{device_id}"] = ("activity_off", {"phone": name})
+            issues[f"imprecise_{tracker}"] = (
+                "imprecise_location",
+                {"phone": _name(hass, tracker)},
+                GRACE["imprecise_location"],
+            )
+    for device_id, (name, sure) in phones_without_activity(hass, people).items():
+        grace = timedelta(0) if sure else GRACE["activity_off"]
+        issues[f"activity_{device_id}"] = ("activity_off", {"phone": name}, grace)
     return issues
 
 
@@ -116,6 +137,7 @@ class ActivityCheck:
         self.hass = hass
         self.people = people
         self._raised: set[str] = set()
+        self._since: dict[str, datetime] = {}  # issue id -> first seen, while it lasts
         self._unsubs: list[CALLBACK_TYPE] = []
 
     @callback
@@ -143,7 +165,14 @@ class ActivityCheck:
 
     @callback
     def _check(self, _event: Event | None = None) -> None:
-        wanted = wanted_issues(self.hass, self.people)
+        now = dt_util.utcnow()
+        found = wanted_issues(self.hass, self.people)
+        self._since = {i: self._since.get(i, now) for i in found}
+        wanted = {
+            issue: (key, placeholders)
+            for issue, (key, placeholders, grace) in found.items()
+            if now - self._since[issue] >= grace
+        }
         for issue in self._raised - set(wanted):
             ir.async_delete_issue(self.hass, DOMAIN, issue)
         for issue, (key, placeholders) in wanted.items():
