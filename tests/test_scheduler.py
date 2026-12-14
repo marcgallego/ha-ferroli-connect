@@ -78,8 +78,11 @@ def _attrs(hass) -> dict:
 async def test_follows_the_schedule(hass, fake_api):
     _schedule(hass, on=False)
     await _setup(hass)
-    assert fake_api.state["manual_temp"] == 16.0
+    # just chosen: what was set by hand stays until the schedule's next change
+    assert fake_api.send.await_count == 0
+    assert fake_api.state["manual_temp"] == 21.0
     assert _attrs(hass)["schedule"] == "night"
+    assert _attrs(hass)["schedule_held"] is True
     assert float(hass.states.get(COMFORT_ID).state) == 20.5
 
     _schedule(hass, on=True)
@@ -159,9 +162,9 @@ async def test_off_and_holiday_are_left_alone(hass, fake_api):
 
 async def test_away_wins_and_coming_home_returns_to_the_schedule(hass, fake_api):
     hass.states.async_set("person.anna", "home")
+    fake_api.state["manual_temp"] = 20.5
     _schedule(hass, on=True)
     await _setup(hass, options={**OPTIONS, CONF_PRESENCE: ["person.anna"]})
-    assert fake_api.state["manual_temp"] == 20.5
 
     hass.states.async_set("person.anna", "not_home")
     await hass.async_block_till_done()
@@ -184,9 +187,24 @@ async def test_away_wins_and_coming_home_returns_to_the_schedule(hass, fake_api)
 
 
 async def test_old_options_get_the_default_night_temperature(hass, fake_api):
-    _schedule(hass, on=False)
+    _schedule(hass, on=True)
     await _setup(hass, options={CONF_SCHEDULE: SCHEDULE, "away_temperature": 13.0})
+    _schedule(hass, on=False)
+    await hass.async_block_till_done()
     assert fake_api.state["manual_temp"] == 17.0
+
+
+async def test_schedule_just_chosen_takes_over_at_its_next_change(hass, fake_api):
+    fake_api.state["manual_temp"] = 21.5  # set by hand before choosing the schedule
+    _schedule(hass, on=False)
+    await _setup(hass)
+    await _after(hass, 10)
+    assert fake_api.state["manual_temp"] == 21.5
+
+    _schedule(hass, on=True)
+    await hass.async_block_till_done()
+    assert fake_api.state["manual_temp"] == 20.5
+    assert _attrs(hass)["schedule_held"] is False
 
 
 async def test_learns_the_heat_up_rate(hass, fake_api, freezer):

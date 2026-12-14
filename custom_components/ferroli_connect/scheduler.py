@@ -285,6 +285,10 @@ class ScheduleManager:
                 _LOGGER.debug("%s: schedule %s -> %s", t.name, old, phase)
                 self.phase[uid] = phase
                 self.held.discard(uid)  # a hand-set temperature lasts until here
+                if old is None and phase is not None:
+                    # Schedule just chosen (or first start): don't overwrite what the
+                    # thermostat has now; the schedule takes over at its next change.
+                    self._adopt(uid)
                 if phase in (COMFORT, PREHEAT) and old not in (COMFORT, PREHEAT):
                     self._start_heatup(uid)
                 await self._save()
@@ -301,6 +305,16 @@ class ScheduleManager:
                 t, protocol.set_manual_temp(t.sdid, target, t.new_firmware), **{key: target}
             )
         self._notify()
+
+    def _adopt(self, uid: str) -> None:
+        state = self._state(uid)
+        target = self.target(uid)
+        if (
+            target is not None
+            and state.get("mode") == MODE_MANUAL
+            and state.get(self._temp_key(uid)) not in (None, target)
+        ):
+            self.held.add(uid)
 
     # ------------------------------------------------------------- learning
     def _start_heatup(self, uid: str) -> None:
