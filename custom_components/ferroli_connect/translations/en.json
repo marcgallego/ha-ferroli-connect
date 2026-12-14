@@ -77,7 +77,6 @@
         "name": "Heating state",
         "state": {
           "comfort": "Comfort",
-          "preheat": "Warming up early",
           "night": "Night",
           "manual": "Set by hand",
           "away": "Away",

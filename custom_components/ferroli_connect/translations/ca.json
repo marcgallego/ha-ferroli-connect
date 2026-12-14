@@ -77,7 +77,6 @@
         "name": "Estat de la calefacció",
         "state": {
           "comfort": "Confort",
-          "preheat": "Escalfant abans d'hora",
           "night": "Nit",
           "manual": "Posada a mà",
           "away": "Fora de casa",

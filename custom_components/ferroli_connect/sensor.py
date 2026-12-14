@@ -226,7 +226,6 @@ class FerroliHeatRate(FerroliThermostatEntity, SensorEntity):
 HEATING_STATES = {
     # state: icon
     "comfort": "mdi:sofa",
-    "preheat": "mdi:radiator",
     "night": "mdi:weather-night",
     "manual": "mdi:hand-back-right",
     "away": "mdi:home-export-outline",
@@ -258,7 +257,7 @@ class FerroliHeatingState(FerroliThermostatEntity, SensorEntity):
         if phase in ("night", "sleep"):
             return "night"
         if phase in ("comfort", "preheat"):
-            return phase
+            return "comfort"  # warming up early for a block counts as the block
         return "manual"
 
     @property

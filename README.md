@@ -52,7 +52,7 @@ Home Assistant runs the schedule, so the thermostat is kept in manual mode.
 | Heating time today (hours the thermostat asked for heat, from midnight) | sensor |
 | Home/Away assist (only when people are chosen, see below) | switch |
 | Comfort temperature, heat-up rate (only with a schedule, see below) | number / sensor |
-| Heating state: comfort, warming up early, night, set by hand, away or off | sensor |
+| Heating state: comfort (also while warming up for a block), night, set by hand, away or off | sensor |
 
 ### Schedule
 

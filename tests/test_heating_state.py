@@ -79,6 +79,14 @@ async def test_follows_the_schedule(hass, fake_api):
     await hass.async_block_till_done()
     assert _state(hass) == "night"
 
+    # warming up early for the next block already counts as comfort
+    hass.states.async_set(SCHEDULE, "off", {"next_event": dt_util.now() + timedelta(minutes=5)})
+    await hass.async_block_till_done()
+    assert _state(hass) == "comfort"
+
+    hass.states.async_set(SCHEDULE, "off", {"next_event": dt_util.now() + timedelta(hours=9)})
+    await hass.async_block_till_done()
+
     await hass.services.async_call(
         "climate",
         "set_temperature",
