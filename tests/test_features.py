@@ -10,7 +10,6 @@ from homeassistant.components.climate import (
     ATTR_HVAC_MODE,
     ATTR_PRESET_MODE,
     PRESET_AWAY,
-    PRESET_ECO,
     PRESET_NONE,
     SERVICE_SET_HVAC_MODE,
     SERVICE_SET_PRESET_MODE,
@@ -207,8 +206,8 @@ async def test_schedule_services(hass, fake_api, programme_entities):
 async def test_holiday_date_and_preset(hass, fake_api):
     await _setup(hass)
     climate = hass.states.get(CLIMATE_ID)
-    assert climate.attributes[ATTR_PRESET_MODE] == PRESET_NONE
-    assert climate.attributes["preset_modes"] == [PRESET_NONE, PRESET_ECO]
+    # presets only while on holiday
+    assert ATTR_PRESET_MODE not in climate.attributes
     assert hass.states.get("date.sala_holiday_until").state == "unknown"
     today = datetime.now(UTC).date()
     end = today + timedelta(days=7)

@@ -1,15 +1,9 @@
-"""Schedule run by Home Assistant: comfort/eco from a schedule helper, preheat, learning."""
+"""Schedule run by Home Assistant: comfort/night from a schedule helper, preheat, learning."""
 
 from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
-from homeassistant.components.climate import (
-    ATTR_PRESET_MODE,
-    PRESET_ECO,
-    PRESET_NONE,
-    SERVICE_SET_PRESET_MODE,
-)
 from homeassistant.components.climate import DOMAIN as CLIMATE
 from homeassistant.const import ATTR_ENTITY_ID, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.util import dt as dt_util
@@ -20,11 +14,12 @@ from pytest_homeassistant_custom_component.common import (
 
 from custom_components.ferroli_connect.const import (
     CONF_AWAY_DELAY,
-    CONF_AWAY_TEMP,
+    CONF_NIGHT_TEMP,
     CONF_OUTSIDE,
     CONF_PRESENCE,
     CONF_SCHEDULE,
     DOMAIN,
+    MODE_MANUAL,
     MODE_OFF,
 )
 
@@ -33,7 +28,7 @@ SCHEDULE = "schedule.casa"
 COMFORT_ID = "number.sala_comfort_temperature"
 RATE_ID = "sensor.sala_heat_up_rate"
 CREDS = {CONF_USERNAME: "user@example.com", CONF_PASSWORD: "secret"}
-OPTIONS = {CONF_SCHEDULE: SCHEDULE, CONF_AWAY_TEMP: 16.0, CONF_AWAY_DELAY: 10}
+OPTIONS = {CONF_SCHEDULE: SCHEDULE, CONF_NIGHT_TEMP: 16.0, CONF_AWAY_DELAY: 10}
 
 
 @pytest.fixture(autouse=True)
@@ -83,8 +78,11 @@ def _attrs(hass) -> dict:
 async def test_follows_the_schedule(hass, fake_api):
     _schedule(hass, on=False)
     await _setup(hass)
-    assert fake_api.state["manual_temp"] == 16.0
-    assert _attrs(hass)["schedule"] == "eco"
+    # just chosen: what was set by hand stays until the schedule's next change
+    assert fake_api.send.await_count == 0
+    assert fake_api.state["manual_temp"] == 21.0
+    assert _attrs(hass)["schedule"] == "night"
+    assert _attrs(hass)["schedule_held"] is True
     assert float(hass.states.get(COMFORT_ID).state) == 20.5
 
     _schedule(hass, on=True)
@@ -115,7 +113,7 @@ async def test_preheat_starts_early(hass, fake_api):
     # 2.5 °C to go at the default 1 °C/h: start 2.5 h before
     _schedule(hass, on=False, next_in=timedelta(hours=4))
     await _setup(hass)
-    assert _attrs(hass)["schedule"] == "eco"
+    assert _attrs(hass)["schedule"] == "night"
 
     _schedule(hass, on=False, next_in=timedelta(hours=2))
     await hass.async_block_till_done()
@@ -162,44 +160,51 @@ async def test_off_and_holiday_are_left_alone(hass, fake_api):
     assert fake_api.state["manual_temp"] == 20.5
 
 
-async def test_eco_wins_and_coming_home_returns_to_the_schedule(hass, fake_api):
+async def test_away_wins_and_coming_home_returns_to_the_schedule(hass, fake_api):
     hass.states.async_set("person.anna", "home")
+    fake_api.state["manual_temp"] = 20.5
     _schedule(hass, on=True)
     await _setup(hass, options={**OPTIONS, CONF_PRESENCE: ["person.anna"]})
-    assert fake_api.state["manual_temp"] == 20.5
 
     hass.states.async_set("person.anna", "not_home")
     await hass.async_block_till_done()
     await _after(hass, 11)
-    assert fake_api.state["manual_temp"] == 16.0
-    assert _attrs(hass)[ATTR_PRESET_MODE] == PRESET_ECO
+    assert fake_api.state["mode"] == MODE_OFF
 
     # the schedule doesn't heat while nobody is home
     await _after(hass, 5)
-    assert fake_api.state["manual_temp"] == 16.0
+    assert fake_api.state["mode"] == MODE_OFF
 
-    # back home outside a block: the schedule's eco, not the temperature from before
+    # back home outside a block: on again at the night temperature
     _schedule(hass, on=False)
     hass.states.async_set("person.anna", "home")
     await hass.async_block_till_done()
-    assert _attrs(hass)[ATTR_PRESET_MODE] == PRESET_NONE
+    assert fake_api.state["mode"] == MODE_MANUAL
     assert fake_api.state["manual_temp"] == 16.0
     _schedule(hass, on=True)
     await hass.async_block_till_done()
     assert fake_api.state["manual_temp"] == 20.5
 
 
-async def test_eco_by_hand_then_normal(hass, fake_api):
+async def test_old_options_get_the_default_night_temperature(hass, fake_api):
     _schedule(hass, on=True)
+    await _setup(hass, options={CONF_SCHEDULE: SCHEDULE, "away_temperature": 13.0})
+    _schedule(hass, on=False)
+    await hass.async_block_till_done()
+    assert fake_api.state["manual_temp"] == 17.0
+
+
+async def test_schedule_just_chosen_takes_over_at_its_next_change(hass, fake_api):
+    fake_api.state["manual_temp"] = 21.5  # set by hand before choosing the schedule
+    _schedule(hass, on=False)
     await _setup(hass)
-    for preset, temp in ((PRESET_ECO, 16.0), (PRESET_NONE, 20.5)):
-        await hass.services.async_call(
-            CLIMATE,
-            SERVICE_SET_PRESET_MODE,
-            {ATTR_ENTITY_ID: CLIMATE_ID, ATTR_PRESET_MODE: preset},
-            blocking=True,
-        )
-        assert fake_api.state["manual_temp"] == temp
+    await _after(hass, 10)
+    assert fake_api.state["manual_temp"] == 21.5
+
+    _schedule(hass, on=True)
+    await hass.async_block_till_done()
+    assert fake_api.state["manual_temp"] == 20.5
+    assert _attrs(hass)["schedule_held"] is False
 
 
 async def test_learns_the_heat_up_rate(hass, fake_api, freezer):

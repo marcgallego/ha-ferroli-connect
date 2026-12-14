@@ -30,12 +30,17 @@ CONF_TOKEN = "token"
 
 # Home/Away assist (options)
 CONF_PRESENCE = "presence_entities"
-CONF_AWAY_TEMP = "away_temperature"
+CONF_NIGHT_TEMP = "night_temperature"
 CONF_AWAY_DELAY = "away_delay"
-DEFAULT_AWAY_TEMP = 16.0
+DEFAULT_NIGHT_TEMP = 17.0
 DEFAULT_AWAY_DELAY = 10  # minutes
 
 # Schedule run by Home Assistant (options): a schedule helper and the outside temperature
 CONF_SCHEDULE = "schedule_entity"
 CONF_OUTSIDE = "outside_entity"
 DEFAULT_COMFORT_TEMP = 20.5
+
+# Sleep: a phone's sleep/focus/airplane mode lowers heating to the night temperature
+CONF_SLEEP = "sleep_entities"
+CONF_SLEEP_AFTER = "sleep_after"
+DEFAULT_SLEEP_AFTER = "22:00:00"

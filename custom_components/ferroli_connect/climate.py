@@ -7,7 +7,6 @@ from typing import Any
 
 from homeassistant.components.climate import (
     PRESET_AWAY,
-    PRESET_ECO,
     PRESET_NONE,
     ClimateEntity,
     ClimateEntityFeature,
@@ -58,12 +57,6 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.5
     _attr_hvac_modes = [HVACMode.HEAT, HVACMode.OFF]
-    _attr_supported_features = (
-        ClimateEntityFeature.TARGET_TEMPERATURE
-        | ClimateEntityFeature.PRESET_MODE
-        | ClimateEntityFeature.TURN_ON
-        | ClimateEntityFeature.TURN_OFF
-    )
 
     def __init__(self, coordinator: FerroliCoordinator, thermostat: Thermostat) -> None:
         super().__init__(coordinator)
@@ -96,19 +89,25 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
         return HVACAction.HEATING if self._state.get("heating") else HVACAction.IDLE
 
     @property
-    def preset_modes(self) -> list[str]:
-        # Away (holiday) is started from the Holiday end date; it only shows while on.
+    def supported_features(self) -> ClimateEntityFeature:
+        features = (
+            ClimateEntityFeature.TARGET_TEMPERATURE
+            | ClimateEntityFeature.TURN_ON
+            | ClimateEntityFeature.TURN_OFF
+        )
+        # Presets only while on holiday (started from the Holiday until date):
+        # away, or normal to end it early.
         if self._state.get("mode") == MODE_HOLIDAY:
-            return [PRESET_NONE, PRESET_ECO, PRESET_AWAY]
-        return [PRESET_NONE, PRESET_ECO]
+            features |= ClimateEntityFeature.PRESET_MODE
+        return features
+
+    @property
+    def preset_modes(self) -> list[str]:
+        return [PRESET_NONE, PRESET_AWAY]
 
     @property
     def preset_mode(self) -> str | None:
-        if self._state.get("mode") == MODE_HOLIDAY:
-            return PRESET_AWAY
-        if self.coordinator.presence and self.coordinator.presence.is_eco(self._uid):
-            return PRESET_ECO
-        return PRESET_NONE
+        return PRESET_AWAY if self._state.get("mode") == MODE_HOLIDAY else PRESET_NONE
 
     @property
     def _uid(self) -> str:
@@ -200,16 +199,9 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
             await self.coordinator.scheduler.async_apply()
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
-        presence = self.coordinator.presence
-        if preset_mode == PRESET_ECO:
-            if self._state.get("mode") == MODE_HOLIDAY:
-                await self.async_set_hvac_mode(HVACMode.HEAT)
-            await presence.async_eco(self._uid, by_hand=True)
-        elif preset_mode == PRESET_AWAY:
+        if preset_mode == PRESET_AWAY:
             if self._state.get("mode") != MODE_HOLIDAY:
                 await self.async_set_holiday(_today() + timedelta(days=2))
-        elif presence and presence.is_eco(self._uid):
-            await presence.async_restore(self._uid)
         elif self._state.get("mode") == MODE_HOLIDAY:
             await self.async_set_hvac_mode(HVACMode.HEAT)
 

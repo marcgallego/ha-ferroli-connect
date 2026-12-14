@@ -157,7 +157,6 @@
           "preset_mode": {
             "state": {
               "none": "Normal",
-              "eco": "Eco",
               "away": "Vacances"
             }
           }
@@ -217,15 +216,19 @@
           "schedule_entity": "Programació",
           "outside_entity": "Temperatura exterior",
           "presence_entities": "Persones a seguir",
-          "away_temperature": "Temperatura eco",
-          "away_delay": "Espera abans de passar a eco"
+          "sleep_entities": "Mode dormir",
+          "sleep_after": "Hora d'anar a dormir a partir de",
+          "night_temperature": "Temperatura de nit",
+          "away_delay": "Espera abans d'apagar"
         },
         "data_description": {
           "schedule_entity": "Les hores en què vols la casa calenta. Crea-la a Ajudants → Programació. Començarà a escalfar abans perquè a l'hora ja hi faci bo.",
           "outside_entity": "El temps de Met.no o un sensor de temperatura. Quan fa més fred, comença a escalfar abans.",
-          "presence_entities": "Quan tots són fora, la calefacció passa a eco. Quan algú torna, es recupera.",
-          "away_temperature": "Quan no cal escalfar: fora de la programació i quan no hi ha ningú. Com més baixa, més estalvi.",
-          "away_delay": "Temps que tothom ha d'estar fora abans de passar a eco, perquè una sortida curta no canviï res."
+          "presence_entities": "Quan tots són fora, la calefacció s'apaga. Quan algú torna, s'encén.",
+          "sleep_entities": "Sensors del mòbil de mode dormir, concentració o avió (app de Home Assistant). Quan se n'activa un després de l'hora, la calefacció passa a la temperatura de nit fins al matí.",
+          "sleep_after": "Abans d'aquesta hora, el mode dormir o avió no canvia res.",
+          "night_temperature": "Fora dels blocs de la programació i mentre dormiu.",
+          "away_delay": "Temps que tothom ha d'estar fora abans d'apagar, perquè una sortida curta no canviï res."
         }
       }
     }

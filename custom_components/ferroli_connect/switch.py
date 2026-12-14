@@ -27,7 +27,7 @@ async def async_setup_entry(
 
 
 class FerroliAwayAssist(FerroliThermostatEntity, SwitchEntity):
-    """On: go eco when nobody is home and back when someone returns."""
+    """On: heating off when nobody is home, and back on when someone returns."""
 
     _attr_entity_category = EntityCategory.CONFIG
 
@@ -42,7 +42,7 @@ class FerroliAwayAssist(FerroliThermostatEntity, SwitchEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         presence = self.coordinator.presence
-        return {"someone_home": presence.home, "eco": presence.is_eco(self._uid)}
+        return {"someone_home": presence.home, "off_while_away": presence.is_away(self._uid)}
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

@@ -1,16 +1,11 @@
-"""Home/Away assist, the Eco preset and the heating time sensor."""
+"""Home/Away assist (heating off while nobody is home) and the heating time sensor."""
 
 from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
-from homeassistant.components.climate import (
-    ATTR_PRESET_MODE,
-    PRESET_ECO,
-    PRESET_NONE,
-    SERVICE_SET_PRESET_MODE,
-)
 from homeassistant.components.climate import DOMAIN as CLIMATE
+from homeassistant.components.climate import HVACMode
 from homeassistant.const import ATTR_ENTITY_ID, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.util import dt as dt_util
@@ -21,18 +16,19 @@ from pytest_homeassistant_custom_component.common import (
 
 from custom_components.ferroli_connect.const import (
     CONF_AWAY_DELAY,
-    CONF_AWAY_TEMP,
+    CONF_NIGHT_TEMP,
     CONF_PRESENCE,
     DOMAIN,
     MODE_AUTO,
     MODE_MANUAL,
+    MODE_OFF,
 )
 
 CLIMATE_ID = "climate.sala"
 SWITCH_ID = "switch.sala_home_away_assist"
 HEATING_ID = "sensor.sala_heating_time_today"
 CREDS = {CONF_USERNAME: "user@example.com", CONF_PASSWORD: "secret"}
-OPTIONS = {CONF_PRESENCE: ["person.anna", "person.pau"], CONF_AWAY_TEMP: 16.0, CONF_AWAY_DELAY: 10}
+OPTIONS = {CONF_PRESENCE: ["person.anna", "person.pau"], CONF_AWAY_DELAY: 10}
 
 
 @pytest.fixture(autouse=True)
@@ -64,8 +60,8 @@ async def _after(hass, minutes: float) -> None:
     await hass.async_block_till_done()
 
 
-def _preset(hass) -> str:
-    return hass.states.get(CLIMATE_ID).attributes[ATTR_PRESET_MODE]
+def _hvac(hass) -> str:
+    return hass.states.get(CLIMATE_ID).state
 
 
 async def test_everyone_away_then_back(hass, fake_api):
@@ -80,23 +76,23 @@ async def test_everyone_away_then_back(hass, fake_api):
     await _after(hass, 30)
     assert fake_api.send.await_count == 0
 
-    # the other leaves: only after the delay
+    # the other leaves: off, only after the delay
     _people(hass, "not_home", "work")
     await hass.async_block_till_done()
     await _after(hass, 5)
     assert fake_api.send.await_count == 0
     await _after(hass, 11)
-    assert fake_api.state["mode"] == MODE_MANUAL
-    assert fake_api.state["manual_temp"] == 16.0
-    assert _preset(hass) == PRESET_ECO
-    assert hass.states.get(SWITCH_ID).attributes["eco"] is True
+    assert fake_api.state["mode"] == MODE_OFF
+    assert _hvac(hass) == HVACMode.OFF
+    assert hass.states.get(SWITCH_ID).attributes["off_while_away"] is True
 
-    # someone comes back: the previous temperature and auto mode return
+    # someone comes back: on again, in the mode from before
     _people(hass, "home", "work")
     await hass.async_block_till_done()
     assert fake_api.state["mode"] == MODE_AUTO
     assert fake_api.state["manual_temp"] == 21.0
-    assert _preset(hass) == PRESET_NONE
+    assert _hvac(hass) == HVACMode.HEAT
+    assert hass.states.get(SWITCH_ID).attributes["off_while_away"] is False
 
 
 async def test_coming_back_before_the_delay_changes_nothing(hass, fake_api):
@@ -109,16 +105,28 @@ async def test_coming_back_before_the_delay_changes_nothing(hass, fake_api):
     assert fake_api.send.await_count == 0
 
 
-async def test_change_by_hand_while_away_is_kept(hass, fake_api):
+async def test_already_off_is_left_alone(hass, fake_api):
+    fake_api.state["mode"] = MODE_OFF
+    _people(hass, "home", "home")
+    await _setup(hass)
+    _people(hass, "not_home", "not_home")
+    await _after(hass, 11)
+    _people(hass, "home", "not_home")
+    await hass.async_block_till_done()
+    assert fake_api.send.await_count == 0
+    assert fake_api.state["mode"] == MODE_OFF
+
+
+async def test_switched_on_by_hand_while_away_is_kept(hass, fake_api):
     _people(hass, "not_home", "not_home")
     await _setup(hass)
     await _after(hass, 11)
-    assert fake_api.state["manual_temp"] == 16.0
+    assert fake_api.state["mode"] == MODE_OFF
 
     await hass.services.async_call(
         CLIMATE, "set_temperature", {ATTR_ENTITY_ID: CLIMATE_ID, "temperature": 19}, blocking=True
     )
-    assert _preset(hass) == PRESET_NONE
+    assert _hvac(hass) == HVACMode.HEAT
     sent = fake_api.send.await_count
     _people(hass, "home", "not_home")
     await hass.async_block_till_done()
@@ -134,10 +142,10 @@ async def test_switch_off_pauses_the_assist(hass, fake_api):
     await _after(hass, 20)
     assert fake_api.send.await_count == 0
 
-    # switching it back on while everyone is away goes eco after the delay
+    # switching it back on while everyone is away turns heating off after the delay
     await hass.services.async_call("switch", "turn_on", {ATTR_ENTITY_ID: SWITCH_ID}, blocking=True)
     await _after(hass, 11)
-    assert fake_api.state["manual_temp"] == 16.0
+    assert fake_api.state["mode"] == MODE_OFF
 
 
 async def test_unknown_presence_counts_as_home(hass, fake_api):
@@ -147,63 +155,28 @@ async def test_unknown_presence_counts_as_home(hass, fake_api):
     assert fake_api.send.await_count == 0
 
 
-async def test_eco_preset_by_hand(hass, fake_api):
-    _people(hass, "home", "home")
-    await _setup(hass)
-    await hass.services.async_call(
-        CLIMATE,
-        SERVICE_SET_PRESET_MODE,
-        {ATTR_ENTITY_ID: CLIMATE_ID, ATTR_PRESET_MODE: PRESET_ECO},
-        blocking=True,
-    )
-    assert fake_api.state["manual_temp"] == 16.0
-    assert _preset(hass) == PRESET_ECO
-
-    # by hand it stays, even when people come and go
-    _people(hass, "not_home", "home")
-    await hass.async_block_till_done()
-    _people(hass, "home", "home")
-    await hass.async_block_till_done()
-    assert _preset(hass) == PRESET_ECO
-
-    await hass.services.async_call(
-        CLIMATE,
-        SERVICE_SET_PRESET_MODE,
-        {ATTR_ENTITY_ID: CLIMATE_ID, ATTR_PRESET_MODE: PRESET_NONE},
-        blocking=True,
-    )
-    assert fake_api.state["manual_temp"] == 21.0
-    assert _preset(hass) == PRESET_NONE
-
-
-async def test_eco_preset_without_people(hass, fake_api):
+async def test_no_eco_preset(hass, fake_api):
     await _setup(hass, options={})
     assert hass.states.get(SWITCH_ID) is None
-    await hass.services.async_call(
-        CLIMATE,
-        SERVICE_SET_PRESET_MODE,
-        {ATTR_ENTITY_ID: CLIMATE_ID, ATTR_PRESET_MODE: PRESET_ECO},
-        blocking=True,
-    )
-    assert fake_api.state["manual_temp"] == 16.0
+    assert "preset_modes" not in hass.states.get(CLIMATE_ID).attributes
 
 
-async def test_eco_survives_a_restart(hass, fake_api):
+async def test_away_survives_a_restart(hass, fake_api):
     _people(hass, "not_home", "not_home")
     entry = await _setup(hass)
     await _after(hass, 11)
-    assert fake_api.state["manual_temp"] == 16.0
+    assert fake_api.state["mode"] == MODE_OFF
     await _after(hass, 1)  # let the store write
 
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     sent = fake_api.send.await_count
-    assert _preset(hass) == PRESET_ECO
+    assert hass.states.get(SWITCH_ID).attributes["off_while_away"] is True
     assert fake_api.send.await_count == sent  # not sent twice
 
     _people(hass, "home", "not_home")
     await hass.async_block_till_done()
-    assert fake_api.state["manual_temp"] == 21.0
+    assert fake_api.state["mode"] == MODE_MANUAL
 
 
 async def test_options_flow_reloads(hass, fake_api):
@@ -214,12 +187,12 @@ async def test_options_flow_reloads(hass, fake_api):
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_PRESENCE: ["person.anna"], CONF_AWAY_TEMP: 15.5, CONF_AWAY_DELAY: 0},
+        {CONF_PRESENCE: ["person.anna"], CONF_NIGHT_TEMP: 16.5, CONF_AWAY_DELAY: 0},
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert hass.states.get(SWITCH_ID) is not None
-    assert entry.options[CONF_AWAY_TEMP] == 15.5
+    assert entry.options[CONF_NIGHT_TEMP] == 16.5
 
 
 async def test_token_update_does_not_reload(hass, fake_api):

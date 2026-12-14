@@ -30,9 +30,8 @@ Home Assistant runs the schedule, so the thermostat is kept in manual mode.
 | `heat` | Manual (1) | sets the temperature |
 | `off`  | Off / frost protection (4) | switches to heat at that temperature |
 
-- Preset **eco** lowers the temperature to the eco temperature (default 16 °C) and stays
-  there until you pick **normal** (which brings back the temperature from before) or change
-  the temperature. Home/Away assist (below) does the same on its own when nobody is home.
+- No eco preset: at night the schedule lowers the temperature, and when nobody is home
+  Home/Away assist switches heating off (both below).
 - **Holiday**: choose the last day in *Holiday until* (or call `ferroli_connect.set_holiday`);
   the thermostat stays in holiday mode from tomorrow until then, and the preset shows
   **away**. Preset **normal** ends it early. Leaving holiday mode also switches the holiday
@@ -62,26 +61,38 @@ blocks. Then pick it in **Configure** on the integration, with the outside tempe
 (the Met.no weather entity, or any temperature sensor).
 
 - Inside a block: the *Comfort temperature* (an entity per thermostat, default 20.5 °C).
-  Outside: the eco temperature.
+  Outside (at night): the *night temperature* (default 17 °C, in **Configure**).
 - Heating starts early so it is warm when a block starts. How long the house takes to warm
   up is learned each time it heats up (*Heat-up rate*, starts at 1 °C/h) and corrected for
   the outside temperature: colder means earlier. At most 3 hours early.
 - A temperature set by hand (wheel, app or thermostat) holds until the next change of the
   schedule, like a Nest.
-- Holiday, off and eco (Home/Away or by hand) win over the schedule; it only drives the
-  thermostat in heat (manual) mode. Coming back home returns to what the schedule says.
-- The climate entity shows `schedule` (comfort, preheat or eco) and `schedule_held`.
+- Holiday and off (by hand or because nobody is home) win over the schedule; it only drives
+  the thermostat in heat (manual) mode. Coming back home returns to what the schedule says.
+- The climate entity shows `schedule` (comfort, preheat or night) and `schedule_held`.
+
+### Sleep mode
+
+Pick your phones' sleep, focus or airplane mode sensors in **Configure** (the Home Assistant
+companion app provides them) and the bedtime (default 22:00).
+
+- From bedtime until 05:00, when any of them goes on, heating goes to the night temperature,
+  even inside a schedule block. Before bedtime it changes nothing.
+- It ends when they all go off, or in the morning when the schedule starts heating again
+  (even if a phone stays in sleep mode).
+- Without a schedule, waking up brings back the temperature from before, unless you changed
+  it during the night.
 
 ### Home/Away assist
 
-Like Nest Eco. In **Settings → Devices & services → Ferroli CONNECT → Configure**, pick the
-people to follow (persons, device trackers, or binary sensors where on = home), the eco
-temperature (default 16 °C) and how long everyone must be away first (default 10 minutes).
+In **Settings → Devices & services → Ferroli CONNECT → Configure**, pick the people to
+follow (persons, device trackers, or binary sensors where on = home) and how long everyone
+must be away first (default 10 minutes).
 
-- When everyone is away, each thermostat switches to manual at the eco temperature
-  (holiday and off are left alone).
-- When someone comes back, the previous mode and temperature return. If you changed the
-  thermostat while away, your change is kept.
+- When everyone is away, heating switches off (the thermostat's frost protection stays on).
+  Thermostats already off or on holiday are left alone.
+- When someone comes back, heating comes on again: at what the schedule says, or as it was
+  before. If you switched it on by hand while away, it is left as it is.
 - Presence that is unknown or unavailable counts as home, so nothing changes by mistake.
 - The *Home/Away assist* switch pauses it per thermostat.
 

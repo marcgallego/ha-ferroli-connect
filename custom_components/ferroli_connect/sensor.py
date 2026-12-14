@@ -110,7 +110,7 @@ async def async_setup_entry(
         FerroliHeatingToday(coordinator, t, "heating_today")
         for t in thermostats_with(coordinator, "heating")
     )
-    if coordinator.scheduler is not None and coordinator.scheduler.enabled:
+    if coordinator.scheduler is not None and coordinator.scheduler.has_schedule:
         async_add_entities(
             FerroliHeatRate(coordinator, t, "heat_rate") for t in coordinator.thermostats.values()
         )
