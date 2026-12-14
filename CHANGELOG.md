@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.7.0...v0.8.0) (2026-12-14)
+
+
+### Features
+
+* warn in Repairs about what coming home needs ([#17](https://github.com/marcgallego/ha-ferroli-connect/issues/17)) ([bc7647b](https://github.com/marcgallego/ha-ferroli-connect/commit/bc7647b521e6287bde9031ff639574746ca390f7))
+
 ## [0.7.0](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.6.0...v0.7.0) (2026-12-14)
 
 
