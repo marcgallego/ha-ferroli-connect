@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.5.0...v0.5.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* show changes straight away and keep them over stale cloud values ([#7](https://github.com/marcgallego/ha-ferroli-connect/issues/7)) ([c98915f](https://github.com/marcgallego/ha-ferroli-connect/commit/c98915f5bfe8585452c7ef27027cde6fc6cc0ef2))
+
 ## [0.5.0](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.4.0...v0.5.0) (2026-12-14)
 
 
