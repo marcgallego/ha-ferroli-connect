@@ -167,3 +167,26 @@ async def test_phone_offline_for_a_while_is_not_warned_about(hass, fake_api, fre
         async_fire_time_changed(hass, dt_util.utcnow())
         await hass.async_block_till_done()
     assert len(_issues(hass)) == 1
+
+
+async def test_waiting_survives_a_reload(hass, fake_api, freezer):
+    hass.states.async_set("person.pau", "home", {"friendly_name": "Pau"})  # no phone
+    entry = await _setup(hass, ["person.pau"])
+    freezer.tick(timedelta(minutes=40))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    assert _issues(hass) == {}
+
+    # a restart or reload doesn't start the hour over
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _issues(hass) == {}
+    freezer.tick(timedelta(minutes=30))
+    hass.bus.async_fire(er.EVENT_ENTITY_REGISTRY_UPDATED, {"action": "update", "entity_id": "x"})
+    await hass.async_block_till_done()
+    assert set(_issues(hass)) == {"no_location_person.pau"}
+
+    # and once raised, a reload brings it straight back
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert set(_issues(hass)) == {"no_location_person.pau"}
