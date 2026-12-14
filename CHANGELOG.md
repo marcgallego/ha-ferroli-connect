@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.3](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.5.2...v0.5.3) (2026-12-14)
+
+
+### Bug Fixes
+
+* a temperature you set no longer jumps back for a few seconds ([#12](https://github.com/marcgallego/ha-ferroli-connect/issues/12)) ([22085c0](https://github.com/marcgallego/ha-ferroli-connect/commit/22085c05f71efce759d1a5553f22c6da58786542))
+
 ## [0.5.2](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.5.1...v0.5.2) (2026-12-14)
 
 
