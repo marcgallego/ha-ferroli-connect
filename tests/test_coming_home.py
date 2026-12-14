@@ -229,18 +229,9 @@ async def test_standing_still_ignores_gps_jumps(hass, fake_api, freezer):
 
 
 async def test_options_are_pre_filled_with_what_is_found(hass, fake_api):
-    from homeassistant.helpers import entity_registry as er
-
     hass.states.async_set("person.anna", "home")
     hass.states.async_set("person.pau", "home")
     hass.states.async_set("weather.forecast_home", "sunny", {"temperature": 8})
-    registry = er.async_get(hass)
-    focus = registry.async_get_or_create(
-        "binary_sensor", "mobile_app", "iphone_focus", suggested_object_id="iphone_focus"
-    )
-    registry.async_get_or_create(
-        "sensor", "mobile_app", "iphone_battery", suggested_object_id="iphone_battery_level"
-    )
     entry = MockConfigEntry(domain=DOMAIN, data=CREDS, unique_id="user@example.com")
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -254,7 +245,7 @@ async def test_options_are_pre_filled_with_what_is_found(hass, fake_api):
     }
     assert suggested[CONF_PRESENCE] == ["person.anna", "person.pau"]
     assert suggested["outside_entity"] == "weather.forecast_home"
-    assert suggested["sleep_entities"] == [focus.entity_id]
+    assert "sleep_entities" not in suggested
 
 
 async def test_vague_fixes_are_ignored(hass, fake_api, freezer):

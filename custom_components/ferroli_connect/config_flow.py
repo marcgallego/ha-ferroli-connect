@@ -14,7 +14,6 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, UnitOfTemperature, UnitOfTime
 from homeassistant.core import callback
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -26,15 +25,12 @@ from .const import (
     CONF_OUTSIDE,
     CONF_PRESENCE,
     CONF_SCHEDULE,
-    CONF_SLEEP,
-    CONF_SLEEP_AFTER,
     CONF_TOKEN,
     CONF_WATER_AUTO,
     CONF_WATER_MAX,
     CONF_WATER_MIN,
     DEFAULT_AWAY_DELAY,
     DEFAULT_NIGHT_TEMP,
-    DEFAULT_SLEEP_AFTER,
     DEFAULT_WATER_MAX,
     DEFAULT_WATER_MIN,
     DOMAIN,
@@ -74,12 +70,6 @@ OPTIONS_SCHEMA = vol.Schema(
                 domain=["person", "device_tracker", "binary_sensor"], multiple=True
             )
         ),
-        vol.Optional(CONF_SLEEP, default=[]): selector.EntitySelector(
-            selector.EntitySelectorConfig(
-                domain=["binary_sensor", "sensor", "input_boolean", "switch"], multiple=True
-            )
-        ),
-        vol.Required(CONF_SLEEP_AFTER, default=DEFAULT_SLEEP_AFTER): selector.TimeSelector(),
         vol.Required(CONF_NIGHT_TEMP, default=DEFAULT_NIGHT_TEMP): selector.NumberSelector(
             selector.NumberSelectorConfig(
                 min=5,
@@ -121,12 +111,8 @@ OPTIONS_SCHEMA = vol.Schema(
 )
 
 
-# Phone sensors from the Home Assistant app that mean "gone to sleep" (or airplane mode).
-SLEEP_SENSOR_ENDINGS = ("_focus", "_do_not_disturb_sensor", "_do_not_disturb", "_airplane_mode")
-
-
 def suggested_options(hass) -> dict[str, Any]:
-    """What can be filled in already: everyone, the weather forecast, the phones' sleep modes."""
+    """What can be filled in already: everyone, the weather forecast, the phones."""
     suggested: dict[str, Any] = {}
     if people := sorted(hass.states.async_entity_ids("person")):
         suggested[CONF_PRESENCE] = people
@@ -135,16 +121,6 @@ def suggested_options(hass) -> dict[str, Any]:
         suggested[CONF_OUTSIDE] = (
             "weather.forecast_home" if "weather.forecast_home" in weather else weather[0]
         )
-    sleep = sorted(
-        entry.entity_id
-        for entry in er.async_get(hass).entities.values()
-        if entry.platform == "mobile_app"
-        and entry.domain in ("binary_sensor", "sensor")
-        and entry.disabled_by is None
-        and entry.entity_id.endswith(SLEEP_SENSOR_ENDINGS)
-    )
-    if sleep:
-        suggested[CONF_SLEEP] = sleep
     if phones := [s for s in _notify_services(hass) if s.startswith("notify.mobile_app_")]:
         suggested[CONF_NOTIFY] = phones
     return suggested
@@ -171,7 +147,7 @@ def options_schema(hass) -> vol.Schema:
 
 
 class FerroliOptionsFlow(OptionsFlow):
-    """Schedule, presence and sleep: pre-filled with what was found, to check and save."""
+    """Schedule, presence, water and alerts: pre-filled with what was found."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:

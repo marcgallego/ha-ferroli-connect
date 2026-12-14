@@ -52,6 +52,7 @@ Home Assistant runs the schedule, so the thermostat is kept in manual mode.
 | Heating time today (hours the thermostat asked for heat, from midnight) | sensor |
 | Home/Away assist (only when people are chosen, see below) | switch |
 | Comfort temperature, heat-up rate (only with a schedule, see below) | number / sensor |
+| Heating state: comfort (also while warming up for a block), night, set by hand, away or off | sensor |
 
 ### Schedule
 
@@ -74,25 +75,13 @@ blocks. Then pick it in **Configure** on the integration, with the outside tempe
 ### Setting it up
 
 **Configure** opens already filled in with what was found: every person, the Met.no weather
-and the phones' focus / do not disturb / airplane mode sensors from the Home Assistant app.
+and the phones (for alerts) from the Home Assistant app.
 Check it and save. Only fields never set are suggested; one left empty stays empty.
 
 **Settings → Repairs** tells you what is missing for heating up before arriving, phone by
 phone: a person with no location, a phone sharing only an approximate location (precise
 location off), or an Android phone without *Detected activity*. Each warning goes away by
 itself once fixed.
-
-### Sleep mode
-
-Pick your phones' sleep, focus or airplane mode sensors in **Configure** (the Home Assistant
-companion app provides them) and the bedtime (default 22:00).
-
-- From bedtime until 05:00, when any of them goes on, heating goes to the night temperature,
-  even inside a schedule block. Before bedtime it changes nothing.
-- It ends when they all go off, or in the morning when the schedule starts heating again
-  (even if a phone stays in sleep mode).
-- Without a schedule, waking up brings back the temperature from before, unless you changed
-  it during the night.
 
 ### Home/Away assist
 

@@ -40,10 +40,6 @@ CONF_SCHEDULE = "schedule_entity"
 CONF_OUTSIDE = "outside_entity"
 DEFAULT_COMFORT_TEMP = 20.5
 
-# Sleep: a phone's sleep/focus/airplane mode lowers heating to the night temperature
-CONF_SLEEP = "sleep_entities"
-CONF_SLEEP_AFTER = "sleep_after"
-DEFAULT_SLEEP_AFTER = "22:00:00"
 
 # Alerts: notify services (phones) to send them to, besides Home Assistant's notifications
 CONF_NOTIFY = "notify_services"
