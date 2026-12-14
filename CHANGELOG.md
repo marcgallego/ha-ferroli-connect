@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.4.0...v0.5.0) (2026-12-14)
+
+
+### Features
+
+* schedule run by Home Assistant with learned preheat ([#5](https://github.com/marcgallego/ha-ferroli-connect/issues/5)) ([c85fe66](https://github.com/marcgallego/ha-ferroli-connect/commit/c85fe66c617eaec9b95a09e303c9d3f1c02f2803))
+
 ## [0.4.0](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.3.0...v0.4.0) (2026-12-14)
 
 
