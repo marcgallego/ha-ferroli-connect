@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.2](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.5.1...v0.5.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* shorter, clearer text in the options screen ([#9](https://github.com/marcgallego/ha-ferroli-connect/issues/9)) ([80207b2](https://github.com/marcgallego/ha-ferroli-connect/commit/80207b2451465ba6da904ad78be4f77803fb802d))
+
 ## [0.5.1](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.5.0...v0.5.1) (2026-12-14)
 
 
