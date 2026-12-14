@@ -51,6 +51,7 @@ SKIP_MODES = (MODE_HOLIDAY, MODE_OFF)
 # Coming home: a move towards home counts from this far, over at least this long.
 MIN_APPROACH_KM = 0.3
 MIN_SAMPLE_TIME = timedelta(seconds=30)
+MAX_ACCURACY_M = 1000  # ignore fixes vaguer than this
 SPEED_KMH = (5.0, 100.0)  # clamp the measured speed
 # Android's detected activity: likely speeds (km/h) for each way of moving.
 ACTIVITY_SPEED_KMH = {
@@ -224,6 +225,9 @@ class PresenceManager:
 
     async def _check_coming(self, state) -> None:
         """Someone is getting closer: heat now if the house needs longer than the trip."""
+        accuracy = state.attributes.get("gps_accuracy")
+        if isinstance(accuracy, (int, float)) and accuracy > MAX_ACCURACY_M:
+            return  # too vague to tell if they got closer
         km = self._home_km(state)
         if km is None:
             return

@@ -232,5 +232,19 @@
         }
       }
     }
+  },
+  "issues": {
+    "activity_off": {
+      "title": "Turn on Detected activity on {phone}",
+      "description": "Heating comes on before you get home, from your phone's location. On Android it works much better with the phone's **Detected activity** sensor (in a vehicle, on a bike, walking), which the app leaves off.\n\nOn {phone}, open the Home Assistant app → **Settings → Companion app → Manage sensors → Detected activity**, and turn it on (allow the activity permission). This message goes away by itself."
+    },
+    "no_location": {
+      "title": "No location for {person}",
+      "description": "Heating comes on before you get home from the phone's location, but {person} has none. Install the Home Assistant app on their phone, sign in, allow location **Always**, and link the phone to {person} (Settings → People). This message goes away by itself."
+    },
+    "imprecise_location": {
+      "title": "Turn on precise location on {phone}",
+      "description": "{phone} only shares an approximate location (a few km), so getting closer to home can't be told apart from noise. In the phone's settings, for the Home Assistant app: location **Always** and **Precise location** on. This message goes away by itself."
+    }
   }
 }

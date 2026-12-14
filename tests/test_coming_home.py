@@ -255,3 +255,13 @@ async def test_options_are_pre_filled_with_what_is_found(hass, fake_api):
     assert suggested[CONF_PRESENCE] == ["person.anna", "person.pau"]
     assert suggested["outside_entity"] == "weather.forecast_home"
     assert suggested["sleep_entities"] == [focus.entity_id]
+
+
+async def test_vague_fixes_are_ignored(hass, fake_api, freezer):
+    await _away_and_off(hass, fake_api, freezer)
+    await _after(hass, freezer, 15)
+    attrs = dict(hass.states.get("person.anna").attributes)
+    attrs.update(latitude=hass.config.latitude + 30 * KM, gps_accuracy=3000)
+    hass.states.async_set("person.anna", "not_home", attrs)
+    await hass.async_block_till_done()
+    assert fake_api.state["mode"] == MODE_OFF

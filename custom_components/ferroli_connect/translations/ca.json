@@ -232,5 +232,19 @@
         }
       }
     }
+  },
+  "issues": {
+    "activity_off": {
+      "title": "Activa l'Activitat detectada a {phone}",
+      "description": "La calefacció s'encén abans que arribis a casa a partir de la ubicació del mòbil. A Android funciona molt millor amb el sensor **Activitat detectada** del mòbil (en vehicle, en bici, a peu), que l'app deixa desactivat.\n\nA {phone}, obre l'app de Home Assistant → **Configuració → App complementària → Gestiona els sensors → Activitat detectada** i activa'l (accepta el permís d'activitat). Aquest avís desapareixerà sol."
+    },
+    "no_location": {
+      "title": "{person} no té ubicació",
+      "description": "La calefacció s'encén abans que arribeu a casa a partir de la ubicació del mòbil, però {person} no en té. Instal·la l'app de Home Assistant al seu mòbil, inicia-hi sessió, permet la ubicació **Sempre** i assigna el mòbil a {person} (Configuració → Persones). Aquest avís desapareixerà sol."
+    },
+    "imprecise_location": {
+      "title": "Activa la ubicació precisa a {phone}",
+      "description": "{phone} només comparteix una ubicació aproximada (uns quants km), i així no es pot saber si s'acosta a casa. A la configuració del mòbil, per a l'app de Home Assistant: ubicació **Sempre** i **Ubicació precisa** activada. Aquest avís desapareixerà sol."
+    }
   }
 }

@@ -9,6 +9,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
+from .activity_check import ActivityCheck
 from .api import FerroliApi
 from .const import CONF_TOKEN, DOMAIN
 from .coordinator import FerroliCoordinator
@@ -64,6 +65,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(coordinator.presence.async_stop)
     await coordinator.scheduler.async_start()
     entry.async_on_unload(coordinator.scheduler.async_stop)
+    activity_check = ActivityCheck(hass, coordinator.presence.entities)
+    activity_check.async_start()
+    entry.async_on_unload(activity_check.async_stop)
     entry.async_on_unload(entry.add_update_listener(_options_updated))
     return True
 
