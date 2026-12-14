@@ -71,6 +71,12 @@ blocks. Then pick it in **Configure** on the integration, with the outside tempe
   the thermostat in heat (manual) mode. Coming back home returns to what the schedule says.
 - The climate entity shows `schedule` (comfort, preheat or night) and `schedule_held`.
 
+### Setting it up
+
+**Configure** opens already filled in with what was found: every person, the Met.no weather
+and the phones' focus / do not disturb / airplane mode sensors from the Home Assistant app.
+Check it and save. Only fields never set are suggested; one left empty stays empty.
+
 ### Sleep mode
 
 Pick your phones' sleep, focus or airplane mode sensors in **Configure** (the Home Assistant
@@ -93,6 +99,13 @@ must be away first (default 10 minutes).
   Thermostats already off or on holiday are left alone.
 - When someone comes back, heating comes on again: at what the schedule says, or as it was
   before. If you switched it on by hand while away, it is left as it is.
+- **Coming home**: for people with a location (the Home Assistant app on the phone), heating
+  goes on before they arrive. When someone gets closer to home and would arrive sooner than
+  the house needs to warm up (from the learned heat-up rate, 1 °C/h until learned), it
+  switches on. If they don't arrive after all (twice the expected trip, at least 30
+  minutes), it goes off again. The switch shows `coming_home`. On Android, the phone's
+  detected activity (found by itself, if enabled in the app) gives a better speed estimate
+  and ignores GPS jumps while standing still.
 - Presence that is unknown or unavailable counts as home, so nothing changes by mistake.
 - The *Home/Away assist* switch pauses it per thermostat.
 

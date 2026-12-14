@@ -42,7 +42,11 @@ class FerroliAwayAssist(FerroliThermostatEntity, SwitchEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         presence = self.coordinator.presence
-        return {"someone_home": presence.home, "off_while_away": presence.is_away(self._uid)}
+        return {
+            "someone_home": presence.home,
+            "off_while_away": presence.is_away(self._uid),
+            "coming_home": presence.coming_home,
+        }
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
