@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.0](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.5.3...v0.6.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* the eco preset and eco temperature option are removed; outside the schedule and while asleep the thermostat uses the new night temperature (default 17 °C), and Home/Away assist now switches heating off.
+
+### Features
+
+* off when nobody is home, night temperature and sleep mode ([#11](https://github.com/marcgallego/ha-ferroli-connect/issues/11)) ([3fa7483](https://github.com/marcgallego/ha-ferroli-connect/commit/3fa7483aab42d8206dfb799d3f018def47ade940))
+
 ## [0.5.3](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.5.2...v0.5.3) (2026-12-14)
 
 
