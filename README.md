@@ -32,6 +32,9 @@ than 30 days offline). If the cloud rejects it, Home Assistant asks for the pass
   (default: the day after tomorrow), or call `ferroli_connect.set_holiday`.
   Leaving holiday mode from Home Assistant also switches the holiday off. The official app
   leaves it on, and the thermostat then goes back into holiday mode by itself on the start date.
+- Preset **temporary** shows while a temperature changed in auto mode holds until the next
+  schedule change. Preset **none**, or the *Resume schedule* button, goes back to the
+  schedule: it cancels the temporary change, and from any other mode switches to auto.
 - Preset **eco** holds the eco temperature (manual mode) until you change something or pick
   preset **none**, which brings back the previous mode and temperature.
 - Changes arrive within seconds over a persistent MQTT connection, like in the app;
@@ -48,6 +51,7 @@ than 30 days offline). If the cloud rejects it, Home Assistant asks for the pass
 | Battery (low), WiFi signal (disabled by default) | binary sensor / sensor |
 | Heating time today (hours the thermostat asked for heat, from midnight) | sensor |
 | Home/Away assist (only when people are chosen, see below) | switch |
+| Resume schedule | button |
 
 ### Home/Away assist
 
@@ -136,6 +140,7 @@ python3 -m venv .venv && .venv/bin/pip install aiohttp paho-mqtt
 .venv/bin/python tools/test_connection.py --dhw 50       # hot water setpoint
 .venv/bin/python tools/test_connection.py --all          # try every command and restore the state
 .venv/bin/python tools/test_connection.py --new          # schedule, level temperature, holiday (restored)
+.venv/bin/python tools/test_connection.py --resume       # cancel a temporary change (auto mode)
 .venv/bin/python tools/test_connection.py --push 120     # print what the WiFi box pushes over MQTT
 .venv/bin/python tools/test_connection.py --token-info   # token lifetime and refresh
 ```

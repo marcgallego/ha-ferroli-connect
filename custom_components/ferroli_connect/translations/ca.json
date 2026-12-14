@@ -144,6 +144,25 @@
       "away_assist": {
         "name": "Assistent Casa/Fora"
       }
+    },
+    "climate": {
+      "thermostat": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "none": "Cap",
+              "temporary": "Temporal",
+              "eco": "Eco",
+              "away": "Vacances"
+            }
+          }
+        }
+      }
+    },
+    "button": {
+      "resume_schedule": {
+        "name": "Torna a la programació"
+      }
     }
   },
   "selector": {

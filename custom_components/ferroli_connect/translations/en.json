@@ -144,6 +144,25 @@
       "away_assist": {
         "name": "Home/Away assist"
       }
+    },
+    "climate": {
+      "thermostat": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "none": "None",
+              "temporary": "Temporary",
+              "eco": "Eco",
+              "away": "Away"
+            }
+          }
+        }
+      }
+    },
+    "button": {
+      "resume_schedule": {
+        "name": "Resume schedule"
+      }
     }
   },
   "selector": {

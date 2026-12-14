@@ -26,7 +26,7 @@ from . import protocol
 from .api import Thermostat
 from .const import DOMAIN, MODE_AUTO, MODE_HOLIDAY, MODE_MANUAL, MODE_OFF, MODE_PARTY
 from .coordinator import FerroliCoordinator
-from .entity import thermostat_device
+from .entity import async_resume_schedule, thermostat_device
 from .schedule import DAYS, ScheduleError, slots_to_text, text_to_slots
 
 MODE_TO_HVAC = {
@@ -38,6 +38,9 @@ MODE_TO_HVAC = {
 }
 HVAC_TO_MODE = {HVACMode.AUTO: MODE_AUTO, HVACMode.HEAT: MODE_MANUAL, HVACMode.OFF: MODE_OFF}
 MODE_NAMES = {0: "auto", 1: "manual", 2: "holiday", 3: "party", 4: "off", 5: "dhw"}
+
+# Shown while a temperature changed in auto mode holds until the next schedule change.
+PRESET_TEMPORARY = "temporary"
 
 # The cloud needs a few seconds before thermostat_points reflects a command.
 REFRESH_DELAY = 8
@@ -55,10 +58,11 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
 
     _attr_has_entity_name = True
     _attr_name = None
+    _attr_translation_key = "thermostat"
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.5
     _attr_hvac_modes = [HVACMode.AUTO, HVACMode.HEAT, HVACMode.OFF]
-    _attr_preset_modes = [PRESET_NONE, PRESET_ECO, PRESET_AWAY]
+    _attr_preset_modes = [PRESET_NONE, PRESET_TEMPORARY, PRESET_ECO, PRESET_AWAY]
     _attr_supported_features = (
         ClimateEntityFeature.TARGET_TEMPERATURE
         | ClimateEntityFeature.PRESET_MODE
@@ -102,6 +106,8 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
             return PRESET_AWAY
         if self.coordinator.presence and self.coordinator.presence.is_eco(self._uid):
             return PRESET_ECO
+        if self._state.get("mode") == MODE_AUTO and self._state.get("override"):
+            return PRESET_TEMPORARY
         return PRESET_NONE
 
     @property
@@ -203,13 +209,20 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
             await presence.async_eco(self._uid, by_hand=True)
         elif preset_mode == PRESET_NONE and presence and presence.is_eco(self._uid):
             await presence.async_restore(self._uid)
+        elif preset_mode == PRESET_TEMPORARY:
+            # Hold the current temperature until the next schedule change.
+            if self._state.get("mode") != MODE_AUTO:
+                raise ServiceValidationError("A temporary change only exists in auto mode")
+            if not self._state.get("override"):
+                await self.async_set_temperature(**{ATTR_TEMPERATURE: self.target_temperature})
         elif preset_mode == PRESET_AWAY:
             end = self.coordinator.pending_holiday_end.get(
                 self._thermostat.unique_id
             ) or _today() + timedelta(days=2)
             await self.async_set_holiday(end)
         else:
-            await self.async_set_hvac_mode(HVACMode.AUTO)
+            # None: back to the schedule (ends holiday and temporary changes too).
+            await async_resume_schedule(self)
 
     async def async_set_holiday(self, end_date: date) -> None:
         """Holiday mode until end_date (like the app: from tomorrow, dates at UTC midnight)."""
