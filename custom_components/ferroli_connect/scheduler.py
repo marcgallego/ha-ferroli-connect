@@ -301,12 +301,10 @@ class ScheduleManager:
             if state.get(key) == target:
                 self._sent[uid] = (target, self._sent.get(uid, (target, dt_util.utcnow()))[1])
                 continue
-            await self.coordinator.api.send(
-                t, protocol.set_manual_temp(t.sdid, target, t.new_firmware)
-            )
             self._sent[uid] = (target, dt_util.utcnow())
-            state[key] = target
-            self.coordinator.async_update_listeners()
+            await self.coordinator.async_command(
+                t, protocol.set_manual_temp(t.sdid, target, t.new_firmware), **{key: target}
+            )
         self._notify()
 
     # ------------------------------------------------------------- learning

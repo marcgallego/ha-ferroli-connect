@@ -11,7 +11,6 @@ still restores it.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import Callable
 from datetime import timedelta
@@ -22,7 +21,7 @@ from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.storage import Store
 
-from . import entity, protocol
+from . import protocol
 from .const import (
     CONF_AWAY_DELAY,
     CONF_AWAY_TEMP,
@@ -187,12 +186,20 @@ class PresenceManager:
         self.saved[uid] = {"mode": state.get("mode"), "temp": state.get(key), "by_hand": by_hand}
         await self._save()
         _LOGGER.info("%s to eco (%s °C)", t.name, self.away_temp)
-        holiday = state.get("holiday")
-        await self.coordinator.api.send(t, protocol.set_mode(t.sdid, MODE_MANUAL, holiday))
-        await self.coordinator.api.send(
-            t, protocol.set_manual_temp(t.sdid, self.away_temp, t.new_firmware)
+        command = self.coordinator.async_command
+        if state.get("mode") != MODE_MANUAL:
+            holiday = state.get("holiday")
+            await command(
+                t,
+                protocol.set_mode(t.sdid, MODE_MANUAL, holiday),
+                mode=MODE_MANUAL,
+                **{key: self.away_temp},
+            )
+        await command(
+            t,
+            protocol.set_manual_temp(t.sdid, self.away_temp, t.new_firmware),
+            **{key: self.away_temp},
         )
-        state.update({"mode": MODE_MANUAL, key: self.away_temp})
         self._updated()
 
     async def async_restore(self, uid: str) -> None:
@@ -214,20 +221,26 @@ class PresenceManager:
             # The schedule decides the temperature now; only bring back a non-manual mode.
             _LOGGER.info("Someone is home: %s back to its schedule", t.name)
             if saved.get("mode") is not None and saved["mode"] != MODE_MANUAL:
-                await self.coordinator.api.send(t, protocol.set_mode(t.sdid, saved["mode"]))
-                state["mode"] = saved["mode"]
+                await self.coordinator.async_command(
+                    t, protocol.set_mode(t.sdid, saved["mode"]), mode=saved["mode"]
+                )
             await scheduler.async_resume(uid)
             self._updated()
             return
         _LOGGER.info("Someone is home: %s back to its previous setting", t.name)
+        mode = saved.get("mode")
+        back_to_mode = mode is not None and mode != MODE_MANUAL
         if saved.get("temp") is not None:
-            await self.coordinator.api.send(
-                t, protocol.set_manual_temp(t.sdid, saved["temp"], t.new_firmware)
+            # Show both at once; the mode follows a few seconds later.
+            extra = {"mode": mode} if back_to_mode else {}
+            await self.coordinator.async_command(
+                t,
+                protocol.set_manual_temp(t.sdid, saved["temp"], t.new_firmware),
+                **{key: saved["temp"]},
+                **extra,
             )
-            state[key] = saved["temp"]
-        if saved.get("mode") is not None and saved["mode"] != MODE_MANUAL:
-            await self.coordinator.api.send(t, protocol.set_mode(t.sdid, saved["mode"]))
-            state["mode"] = saved["mode"]
+        if back_to_mode:
+            await self.coordinator.async_command(t, protocol.set_mode(t.sdid, mode), mode=mode)
         self._updated()
 
     async def async_set_paused(self, uid: str, paused: bool) -> None:
@@ -243,10 +256,3 @@ class PresenceManager:
     def _updated(self) -> None:
         self.coordinator.async_update_listeners()
         self._notify()
-        # The cloud needs a few seconds to show a command: reading it straight
-        # away would bring back the old values for a moment.
-        self.hass.async_create_task(self._delayed_refresh())
-
-    async def _delayed_refresh(self) -> None:
-        await asyncio.sleep(entity.REFRESH_DELAY)
-        await self.coordinator.async_request_refresh()

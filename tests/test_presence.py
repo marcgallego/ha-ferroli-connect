@@ -38,8 +38,8 @@ OPTIONS = {CONF_PRESENCE: ["person.anna", "person.pau"], CONF_AWAY_TEMP: 16.0, C
 @pytest.fixture(autouse=True)
 def no_delay():
     with (
-        patch("custom_components.ferroli_connect.climate.REFRESH_DELAY", 0),
-        patch("custom_components.ferroli_connect.entity.REFRESH_DELAY", 0),
+        patch("custom_components.ferroli_connect.coordinator.REFRESH_DELAY", 0),
+        patch("custom_components.ferroli_connect.coordinator.PENDING_TIMEOUT", 0),
     ):
         yield
 

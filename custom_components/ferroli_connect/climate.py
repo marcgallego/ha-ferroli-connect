@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -41,9 +40,6 @@ MODE_TO_HVAC = {
 }
 HVAC_TO_MODE = {HVACMode.HEAT: MODE_MANUAL, HVACMode.OFF: MODE_OFF}
 MODE_NAMES = {0: "auto", 1: "manual", 2: "holiday", 3: "party", 4: "off", 5: "dhw"}
-
-# The cloud needs a few seconds before thermostat_points reflects a command.
-REFRESH_DELAY = 8
 
 
 async def async_setup_entry(
@@ -166,15 +162,7 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
 
     # -------------------------------------------------------------- commands
     async def _send(self, payload: bytes, **optimistic: Any) -> None:
-        await self.coordinator.api.send(self._thermostat, payload)
-        if optimistic and self.coordinator.data is not None:
-            self._state.update(optimistic)
-            self.coordinator.async_update_listeners()
-        self.hass.async_create_task(self._delayed_refresh())
-
-    async def _delayed_refresh(self) -> None:
-        await asyncio.sleep(REFRESH_DELAY)
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_command(self._thermostat, payload, **optimistic)
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
         temp = kwargs.get(ATTR_TEMPERATURE)

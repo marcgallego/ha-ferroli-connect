@@ -39,8 +39,8 @@ OPTIONS = {CONF_SCHEDULE: SCHEDULE, CONF_AWAY_TEMP: 16.0, CONF_AWAY_DELAY: 10}
 @pytest.fixture(autouse=True)
 def fast():
     with (
-        patch("custom_components.ferroli_connect.climate.REFRESH_DELAY", 0),
-        patch("custom_components.ferroli_connect.entity.REFRESH_DELAY", 0),
+        patch("custom_components.ferroli_connect.coordinator.REFRESH_DELAY", 0),
+        patch("custom_components.ferroli_connect.coordinator.PENDING_TIMEOUT", 0),
         patch("custom_components.ferroli_connect.scheduler.OWN_ECHO", timedelta(0)),
     ):
         yield
