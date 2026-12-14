@@ -47,3 +47,10 @@ DEFAULT_SLEEP_AFTER = "22:00:00"
 
 # Alerts: notify services (phones) to send them to, besides Home Assistant's notifications
 CONF_NOTIFY = "notify_services"
+
+# Heating water from the outside temperature (weather compensation)
+CONF_WATER_AUTO = "water_auto"
+CONF_WATER_MIN = "water_min"
+CONF_WATER_MAX = "water_max"
+DEFAULT_WATER_MIN = 40
+DEFAULT_WATER_MAX = 60

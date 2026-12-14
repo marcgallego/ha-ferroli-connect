@@ -17,6 +17,7 @@ from .coordinator import FerroliCoordinator
 from .presence import PresenceManager
 from .scheduler import ScheduleManager
 from .services import async_setup_services
+from .water import WaterManager
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -69,6 +70,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     activity_check = ActivityCheck(hass, coordinator.presence.entities)
     activity_check.async_start()
     entry.async_on_unload(activity_check.async_stop)
+    water = WaterManager(hass, coordinator, dict(entry.options))
+    await water.async_start()
+    entry.async_on_unload(water.async_stop)
     alerts = AlertManager(hass, coordinator, dict(entry.options))
     await alerts.async_start()
     entry.async_on_unload(alerts.async_stop)

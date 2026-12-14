@@ -220,6 +220,9 @@
           "sleep_after": "Hora d'anar a dormir a partir de",
           "night_temperature": "Temperatura de nit",
           "away_delay": "Espera abans d'apagar",
+          "water_auto": "Aigua de la calefacció segons el temps",
+          "water_min": "Aigua els dies suaus",
+          "water_max": "Aigua els dies freds",
           "notify_services": "Envia els avisos a"
         },
         "data_description": {
@@ -230,6 +233,9 @@
           "sleep_after": "Abans d'aquesta hora, el mode dormir o avió no canvia res.",
           "night_temperature": "Fora dels blocs de la programació i mentre dormiu.",
           "away_delay": "Temps que tothom ha d'estar fora abans d'apagar, perquè una sortida curta no canviï res.",
+          "water_auto": "Home Assistant posa la temperatura de l'aigua de la caldera segons la temperatura de fora: més freda quan fa suau, perquè la caldera de condensació cremi menys gas. Si la casa no acaba d'escalfar-se, la puja a la dels dies freds fins que hi arriba.",
+          "water_min": "A 16 °C o més a fora.",
+          "water_max": "A 0 °C o menys a fora. És també el màxim que demanarà mai.",
           "notify_services": "Mòbils que reben un avís quan la caldera dona un error o té poca pressió, la pila del termòstat és baixa, la casa no s'escalfa o està molt freda, o la caldera deixa d'enviar dades. També surten sempre a les notificacions de Home Assistant."
         }
       }
