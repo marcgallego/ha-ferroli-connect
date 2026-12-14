@@ -25,7 +25,9 @@ _LOGGER = logging.getLogger(__name__)
 # read it again after this long.
 REFRESH_DELAY = 8
 # A value just sent is shown straight away and kept over older values still
-# reported by the cloud, until the thermostat confirms it or this many seconds pass.
+# reported by the cloud for this many seconds. The cloud can report an old value
+# even after the thermostat confirmed the new one, so a confirmation does not end
+# it: only a different value pushed by the thermostat itself does.
 PENDING_TIMEOUT = 60
 
 
@@ -51,8 +53,8 @@ class FerroliCoordinator(DataUpdateCoordinator[FerroliData]):
         self.api = api
         self.thermostats: dict[str, Thermostat] = {}
         self.push: FerroliPush | None = None
-        # (is boiler, thermostat uid or box slug) -> {key: (value sent, expiry)}
-        self._pending: dict[tuple[bool, str], dict[str, tuple[Any, float]]] = {}
+        # (is boiler, thermostat uid or box slug) -> {key: (value sent, expiry, confirmed)}
+        self._pending: dict[tuple[bool, str], dict[str, tuple[Any, float, bool]]] = {}
         self._restarting = False
         # Home/Away assist, set up right after the coordinator
         self.presence = None
@@ -147,7 +149,7 @@ class FerroliCoordinator(DataUpdateCoordinator[FerroliData]):
                 if t.device_code == device_code and t.sdid.lower() == ident:
                     old = self.data.thermostats.get(uid) or {}
                     self.data.thermostats[uid] = self._overlay(
-                        False, uid, parse_thermostat({**old.get("raw", {}), **fields})
+                        False, uid, parse_thermostat({**old.get("raw", {}), **fields}), pushed=True
                     )
                     break
             else:
@@ -158,7 +160,7 @@ class FerroliCoordinator(DataUpdateCoordinator[FerroliData]):
                 return
             old = self.data.boilers.get(slug) or {}
             self.data.boilers[slug] = self._overlay(
-                True, slug, parse_boiler({**old.get("raw", {}), **fields})
+                True, slug, parse_boiler({**old.get("raw", {}), **fields}), pushed=True
             )
         else:
             return
@@ -187,7 +189,7 @@ class FerroliCoordinator(DataUpdateCoordinator[FerroliData]):
             state.update(optimistic)
             expiry = time.monotonic() + PENDING_TIMEOUT
             pending = self._pending.setdefault((boiler, key), {})
-            pending.update({k: (v, expiry) for k, v in optimistic.items()})
+            pending.update({k: (v, expiry, False) for k, v in optimistic.items()})
             self.async_update_listeners()
         try:
             await self.api.send(target, payload)
@@ -207,13 +209,22 @@ class FerroliCoordinator(DataUpdateCoordinator[FerroliData]):
         await asyncio.sleep(REFRESH_DELAY)
         await self.async_request_refresh()
 
-    def _overlay(self, boiler: bool, key: str, state: dict) -> dict:
-        """Keep values just sent over older ones, until confirmed or expired."""
+    def _overlay(self, boiler: bool, key: str, state: dict, *, pushed: bool = False) -> dict:
+        """Keep values just sent over older ones the cloud still reports.
+
+        A value pushed by the thermostat that differs from one it already
+        confirmed is a change made elsewhere (e.g. on the thermostat): shown.
+        """
         pending = self._pending.get((boiler, key))
         if pending:
             now = time.monotonic()
-            for k, (value, expiry) in list(pending.items()):
-                if now > expiry or state.get(k) == value:
+            for k, (value, expiry, confirmed) in list(pending.items()):
+                if now > expiry:
+                    del pending[k]
+                elif state.get(k) == value:
+                    if pushed and not confirmed:
+                        pending[k] = (value, expiry, True)
+                elif pushed and confirmed:
                     del pending[k]
                 else:
                     state[k] = value
