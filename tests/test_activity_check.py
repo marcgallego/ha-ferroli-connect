@@ -1,5 +1,6 @@
 """A repair issue for each Android phone without the detected activity sensor."""
 
+from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
@@ -7,7 +8,11 @@ from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 
 from custom_components.ferroli_connect.const import CONF_PRESENCE, DOMAIN
 
@@ -117,14 +122,18 @@ async def test_nothing_without_people(hass, fake_api):
     assert _issues(hass) == {}
 
 
-async def test_warns_about_missing_and_approximate_location(hass, fake_api):
+async def test_warns_about_missing_and_approximate_location(hass, fake_api, freezer):
     _, pixel_tracker, _ = _phone(hass, "pixel", "Google", "still")
     _located(hass, pixel_tracker, accuracy=3000)  # precise location off
     hass.states.async_set("person.anna", "home", {"source": pixel_tracker})
     hass.states.async_set("person.pau", "home", {"friendly_name": "Pau"})  # no phone
     hass.states.async_set("binary_sensor.door", "on")  # presence without location: fine
     await _setup(hass, ["person.anna", "person.pau", "binary_sensor.door"])
+    assert _issues(hass) == {}  # only once it lasts
 
+    freezer.tick(timedelta(hours=6))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
     issues = _issues(hass)
     assert set(issues) == {"no_location_person.pau", f"imprecise_{pixel_tracker}"}
     assert issues["no_location_person.pau"].translation_placeholders == {"person": "Pau"}
@@ -134,3 +143,27 @@ async def test_warns_about_missing_and_approximate_location(hass, fake_api):
     hass.bus.async_fire(er.EVENT_ENTITY_REGISTRY_UPDATED, {"action": "update", "entity_id": "x"})
     await hass.async_block_till_done()
     assert set(_issues(hass)) == {"no_location_person.pau"}
+
+
+async def test_phone_offline_for_a_while_is_not_warned_about(hass, fake_api, freezer):
+    _, tracker, sensor = _phone(hass, "pixel", "Google", "unavailable")
+    hass.states.async_set("person.anna", "home", {"source": tracker})
+    await _setup(hass, ["person.anna"])
+    assert _issues(hass) == {}
+
+    # back after a few hours: nothing was ever raised
+    freezer.tick(timedelta(hours=5))
+    hass.states.async_set(sensor.entity_id, "still")
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(hours=8))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    assert _issues(hass) == {}
+
+    # silent for more than 12 hours: now it's worth a warning
+    hass.states.async_set(sensor.entity_id, "unavailable")
+    for _ in range(13):
+        freezer.tick(timedelta(hours=1))
+        async_fire_time_changed(hass, dt_util.utcnow())
+        await hass.async_block_till_done()
+    assert len(_issues(hass)) == 1
