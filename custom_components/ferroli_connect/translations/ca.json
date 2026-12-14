@@ -224,7 +224,7 @@
         "data_description": {
           "schedule_entity": "Les hores en què vols la casa calenta. Crea-la a Ajudants → Programació. Començarà a escalfar abans perquè a l'hora ja hi faci bo.",
           "outside_entity": "El temps de Met.no o un sensor de temperatura. Quan fa més fred, comença a escalfar abans.",
-          "presence_entities": "Quan tots són fora, la calefacció s'apaga. Quan algú torna, s'encén.",
+          "presence_entities": "Quan tots són fora, la calefacció s'apaga. Quan algú ve cap a casa, s'encén a temps perquè en arribar ja hi faci bo.",
           "sleep_entities": "Sensors del mòbil de mode dormir, concentració o avió (app de Home Assistant). Quan se n'activa un després de l'hora, la calefacció passa a la temperatura de nit fins al matí.",
           "sleep_after": "Abans d'aquesta hora, el mode dormir o avió no canvia res.",
           "night_temperature": "Fora dels blocs de la programació i mentre dormiu.",
