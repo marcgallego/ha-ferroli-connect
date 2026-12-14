@@ -22,6 +22,7 @@ from .api import FerroliApi, FerroliAuthError
 from .const import (
     CONF_AWAY_DELAY,
     CONF_NIGHT_TEMP,
+    CONF_NOTIFY,
     CONF_OUTSIDE,
     CONF_PRESENCE,
     CONF_SCHEDULE,
@@ -120,7 +121,29 @@ def suggested_options(hass) -> dict[str, Any]:
     )
     if sleep:
         suggested[CONF_SLEEP] = sleep
+    if phones := [s for s in _notify_services(hass) if s.startswith("notify.mobile_app_")]:
+        suggested[CONF_NOTIFY] = phones
     return suggested
+
+
+def _notify_services(hass) -> list[str]:
+    return sorted(f"notify.{name}" for name in hass.services.async_services_for_domain("notify"))
+
+
+def options_schema(hass) -> vol.Schema:
+    """The options, with the notify services there are now to choose from."""
+    return OPTIONS_SCHEMA.extend(
+        {
+            vol.Optional(CONF_NOTIFY, default=[]): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=_notify_services(hass),
+                    multiple=True,
+                    custom_value=True,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )
+            ),
+        }
+    )
 
 
 class FerroliOptionsFlow(OptionsFlow):
@@ -133,7 +156,7 @@ class FerroliOptionsFlow(OptionsFlow):
         values = {**suggested_options(self.hass), **self.config_entry.options}
         return self.async_show_form(
             step_id="init",
-            data_schema=self.add_suggested_values_to_schema(OPTIONS_SCHEMA, values),
+            data_schema=self.add_suggested_values_to_schema(options_schema(self.hass), values),
         )
 
 
