@@ -110,6 +110,12 @@ class PresenceManager:
         known = [s for s in states if s and s.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE)]
         return not known or any(_is_home(s.state) for s in known)
 
+    def forget(self, uid: str) -> None:
+        """The temperature was set by hand: what eco saved no longer applies."""
+        if self.saved.pop(uid, None) is not None:
+            self.hass.async_create_task(self._save())
+            self._notify()
+
     def is_eco(self, uid: str) -> bool:
         """Holding the eco temperature (not once someone changed it by hand)."""
         state = self._state(uid)
@@ -203,6 +209,16 @@ class PresenceManager:
             self._updated()
             return
         t = self.coordinator.thermostats[uid]
+        scheduler = self.coordinator.scheduler
+        if scheduler is not None and scheduler.is_active(uid):
+            # The schedule decides the temperature now; only bring back a non-manual mode.
+            _LOGGER.info("Someone is home: %s back to its schedule", t.name)
+            if saved.get("mode") is not None and saved["mode"] != MODE_MANUAL:
+                await self.coordinator.api.send(t, protocol.set_mode(t.sdid, saved["mode"]))
+                state["mode"] = saved["mode"]
+            await scheduler.async_resume(uid)
+            self._updated()
+            return
         _LOGGER.info("Someone is home: %s back to its previous setting", t.name)
         if saved.get("temp") is not None:
             await self.coordinator.api.send(

@@ -110,6 +110,10 @@ async def async_setup_entry(
         FerroliHeatingToday(coordinator, t, "heating_today")
         for t in thermostats_with(coordinator, "heating")
     )
+    if coordinator.scheduler is not None and coordinator.scheduler.enabled:
+        async_add_entities(
+            FerroliHeatRate(coordinator, t, "heat_rate") for t in coordinator.thermostats.values()
+        )
 
 
 class FerroliSensor(FerroliBoilerEntity, SensorEntity):
@@ -196,3 +200,20 @@ class FerroliHeatingToday(FerroliThermostatEntity, RestoreSensor):
     @property
     def native_value(self) -> float:
         return round(self._seconds / 3600, 3)
+
+
+class FerroliHeatRate(FerroliThermostatEntity, SensorEntity):
+    """How fast the room warms up (learned), used to start heating early."""
+
+    _attr_native_unit_of_measurement = "°C/h"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_suggested_display_precision = 2
+    _attr_icon = "mdi:speedometer"
+
+    @property
+    def native_value(self) -> float:
+        return self.coordinator.scheduler.heat_rate(self._thermostat.unique_id)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self.coordinator.scheduler.add_listener(self.async_write_ha_state))

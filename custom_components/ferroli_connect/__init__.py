@@ -13,6 +13,7 @@ from .api import FerroliApi
 from .const import CONF_TOKEN, DOMAIN
 from .coordinator import FerroliCoordinator
 from .presence import PresenceManager
+from .scheduler import ScheduleManager
 from .services import async_setup_services
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -54,11 +55,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if api.token:
         store_token(api.token)
     coordinator.presence = PresenceManager(hass, coordinator, dict(entry.options))
+    coordinator.scheduler = ScheduleManager(hass, coordinator, dict(entry.options))
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await coordinator.async_start_push()
+    await coordinator.scheduler.async_load()
     await coordinator.presence.async_start()
     entry.async_on_unload(coordinator.presence.async_stop)
+    await coordinator.scheduler.async_start()
+    entry.async_on_unload(coordinator.scheduler.async_stop)
     entry.async_on_unload(entry.add_update_listener(_options_updated))
     return True
 

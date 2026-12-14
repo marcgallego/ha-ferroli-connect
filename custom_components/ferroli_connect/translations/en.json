@@ -69,6 +69,9 @@
       },
       "heating_today": {
         "name": "Heating time today"
+      },
+      "heat_rate": {
+        "name": "Heat-up rate"
       }
     },
     "binary_sensor": {
@@ -100,6 +103,9 @@
       },
       "level_frost_temp": {
         "name": "Frost temperature (T1)"
+      },
+      "schedule_comfort": {
+        "name": "Comfort temperature"
       }
     },
     "select": {
@@ -205,15 +211,20 @@
   "options": {
     "step": {
       "init": {
-        "title": "Home/Away assist",
-        "description": "Like Nest Eco: when everyone below is away, each thermostat holds the eco temperature; when someone comes back, the previous setting returns. Leave the list empty to turn it off. The Eco preset does the same by hand.",
+        "title": "Schedule, comfort and savings",
+        "description": "Home Assistant runs the heating like a Nest. Pick a schedule helper (Settings → Devices & services → Helpers → Schedule): inside its blocks the house is kept at the comfort temperature, outside at the eco temperature, and heating starts early so it is warm on time. Home/Away assist: when everyone below is away, each thermostat goes eco until someone is back. Leave a field empty to not use it.",
         "data": {
+          "schedule_entity": "Schedule",
+          "outside_entity": "Outside temperature",
           "presence_entities": "People to follow",
           "away_temperature": "Eco temperature",
           "away_delay": "Wait before going eco"
         },
         "data_description": {
+          "schedule_entity": "A schedule helper: on = warm (comfort temperature), off = eco temperature.",
+          "outside_entity": "A weather entity (e.g. Met.no) or a temperature sensor. Used to start heating earlier when it's colder. Empty: the thermostat's outside temperature.",
           "presence_entities": "Persons or device trackers (home/away), or binary sensors (on = home).",
+          "away_temperature": "Outside the schedule blocks and when nobody is home. Lower saves more.",
           "away_delay": "Minutes everyone must stay away first, so a quick trip out changes nothing."
         }
       }

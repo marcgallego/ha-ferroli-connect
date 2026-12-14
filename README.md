@@ -52,6 +52,25 @@ Home Assistant runs the schedule, so the thermostat is kept in manual mode.
 | Battery (low), WiFi signal (disabled by default) | binary sensor / sensor |
 | Heating time today (hours the thermostat asked for heat, from midnight) | sensor |
 | Home/Away assist (only when people are chosen, see below) | switch |
+| Comfort temperature, heat-up rate (only with a schedule, see below) | number / sensor |
+
+### Schedule
+
+Draw when the house should be warm with Home Assistant's **Schedule** helper (*Settings →
+Devices & services → Helpers → Create helper → Schedule*), a weekly grid where you drag
+blocks. Then pick it in **Configure** on the integration, with the outside temperature
+(the Met.no weather entity, or any temperature sensor).
+
+- Inside a block: the *Comfort temperature* (an entity per thermostat, default 20.5 °C).
+  Outside: the eco temperature.
+- Heating starts early so it is warm when a block starts. How long the house takes to warm
+  up is learned each time it heats up (*Heat-up rate*, starts at 1 °C/h) and corrected for
+  the outside temperature: colder means earlier. At most 3 hours early.
+- A temperature set by hand (wheel, app or thermostat) holds until the next change of the
+  schedule, like a Nest.
+- Holiday, off and eco (Home/Away or by hand) win over the schedule; it only drives the
+  thermostat in heat (manual) mode. Coming back home returns to what the schedule says.
+- The climate entity shows `schedule` (comfort, preheat or eco) and `schedule_held`.
 
 ### Home/Away assist
 

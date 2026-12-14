@@ -21,7 +21,9 @@ from .api import FerroliApi, FerroliAuthError
 from .const import (
     CONF_AWAY_DELAY,
     CONF_AWAY_TEMP,
+    CONF_OUTSIDE,
     CONF_PRESENCE,
+    CONF_SCHEDULE,
     CONF_TOKEN,
     DEFAULT_AWAY_DELAY,
     DEFAULT_AWAY_TEMP,
@@ -51,6 +53,12 @@ def _entry_data(username: str, token: str, user_input: dict[str, Any]) -> dict[s
 
 OPTIONS_SCHEMA = vol.Schema(
     {
+        vol.Optional(CONF_SCHEDULE): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain="schedule")
+        ),
+        vol.Optional(CONF_OUTSIDE): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=["weather", "sensor"])
+        ),
         vol.Optional(CONF_PRESENCE, default=[]): selector.EntitySelector(
             selector.EntitySelectorConfig(
                 domain=["person", "device_tracker", "binary_sensor"], multiple=True

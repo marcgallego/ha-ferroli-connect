@@ -69,6 +69,9 @@
       },
       "heating_today": {
         "name": "Temps escalfant avui"
+      },
+      "heat_rate": {
+        "name": "Velocitat d'escalfament"
       }
     },
     "binary_sensor": {
@@ -100,6 +103,9 @@
       },
       "level_frost_temp": {
         "name": "Temperatura antigel (T1)"
+      },
+      "schedule_comfort": {
+        "name": "Temperatura de confort"
       }
     },
     "select": {
@@ -205,15 +211,20 @@
   "options": {
     "step": {
       "init": {
-        "title": "Assistent Casa/Fora",
-        "description": "Com el mode Eco del Nest: quan tothom de la llista és fora, cada termòstat manté la temperatura eco; quan algú torna, recupera el que hi havia. Deixa la llista buida per desactivar-ho. El preset Eco fa el mateix a mà.",
+        "title": "Programació, confort i estalvi",
+        "description": "Home Assistant porta la calefacció com un Nest. Tria una programació (Configuració → Dispositius i serveis → Ajudants → Programació): dins dels blocs la casa es manté a la temperatura de confort, fora a la temperatura eco, i comença a escalfar abans perquè a l'hora ja hi faci bo. Assistent Casa/Fora: quan tothom de la llista és fora, cada termòstat passa a eco fins que algú torna. Deixa un camp buit per no fer-lo servir.",
         "data": {
+          "schedule_entity": "Programació",
+          "outside_entity": "Temperatura exterior",
           "presence_entities": "Persones a seguir",
           "away_temperature": "Temperatura eco",
           "away_delay": "Espera abans de passar a eco"
         },
         "data_description": {
+          "schedule_entity": "Un ajudant de programació: activat = calent (temperatura de confort), desactivat = temperatura eco.",
+          "outside_entity": "Una entitat del temps (per exemple Met.no) o un sensor de temperatura. Serveix per començar a escalfar abans quan fa més fred. Buit: la temperatura exterior del termòstat.",
           "presence_entities": "Persones o rastrejadors (a casa/fora), o sensors binaris (on = a casa).",
+          "away_temperature": "Fora dels blocs de la programació i quan no hi ha ningú. Com més baixa, més estalvi.",
           "away_delay": "Minuts que tothom ha d'estar fora, perquè una sortida curta no canviï res."
         }
       }
