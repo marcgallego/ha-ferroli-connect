@@ -71,6 +71,11 @@ async def async_setup_entry(
         # the app only sends the frost level to newer WiFi firmware
         if key != "level_frost_temp" or t.new_firmware
     )
+    if coordinator.scheduler is not None and coordinator.scheduler.enabled:
+        async_add_entities(
+            FerroliScheduleComfort(coordinator, t, "schedule_comfort")
+            for t in coordinator.thermostats.values()
+        )
 
 
 class FerroliNumber(FerroliBoilerEntity, NumberEntity):
@@ -126,3 +131,26 @@ class FerroliLevelTemp(FerroliThermostatEntity, NumberEntity):
         await self._send(
             protocol.set_level_temp(self._thermostat.sdid, self._level, value), **{self._key: value}
         )
+
+
+class FerroliScheduleComfort(FerroliThermostatEntity, NumberEntity):
+    """Temperature inside the blocks of the Home Assistant schedule."""
+
+    _attr_device_class = NumberDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_native_step = 0.5
+    _attr_native_min_value = 5.0
+    _attr_native_max_value = 30.0
+    _attr_mode = NumberMode.BOX
+    _attr_icon = "mdi:home-thermometer"
+
+    @property
+    def native_value(self) -> float:
+        return self.coordinator.scheduler.comfort_temp(self._thermostat.unique_id)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self.coordinator.scheduler.add_listener(self.async_write_ha_state))
+
+    async def async_set_native_value(self, value: float) -> None:
+        await self.coordinator.scheduler.async_set_comfort(self._thermostat.unique_id, value)

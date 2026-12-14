@@ -45,6 +45,8 @@ class FerroliCoordinator(DataUpdateCoordinator[FerroliData]):
         self._restarting = False
         # Home/Away assist, set up right after the coordinator
         self.presence = None
+        # Schedule run by Home Assistant, set up right after Home/Away assist
+        self.scheduler = None
 
     @property
     def boxes(self) -> dict[str, Thermostat]:

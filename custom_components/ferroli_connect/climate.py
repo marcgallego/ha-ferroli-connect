@@ -152,6 +152,16 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
             "outside_temperature": s.get("outside_temp"),
             "low_battery": s.get("low_battery"),
             "holiday_end": _date(holiday.get("end")) if holiday.get("end") else None,
+            **self._schedule_attributes(),
+        }
+
+    def _schedule_attributes(self) -> dict[str, Any]:
+        scheduler = self.coordinator.scheduler
+        if scheduler is None or not scheduler.is_active(self._uid):
+            return {}
+        return {
+            "schedule": scheduler.phase.get(self._uid),
+            "schedule_held": self._uid in scheduler.held,
         }
 
     # -------------------------------------------------------------- commands
@@ -170,6 +180,11 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
         temp = kwargs.get(ATTR_TEMPERATURE)
         if temp is None:
             return
+        if self.coordinator.scheduler is not None:
+            # Set by hand: holds until the next change of the schedule.
+            self.coordinator.scheduler.note_manual(self._uid)
+        if self.coordinator.presence is not None:
+            self.coordinator.presence.forget(self._uid)
         if self._state.get("mode") != MODE_MANUAL:
             # Off, holiday or the thermostat's own programme: a new temperature
             # means heating at that temperature (manual).
@@ -191,8 +206,10 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
                 mode=mode,
                 holiday={**holiday, "enabled": False},
             )
-            return
-        await self._send(protocol.set_mode(self._thermostat.sdid, mode), mode=mode)
+        else:
+            await self._send(protocol.set_mode(self._thermostat.sdid, mode), mode=mode)
+        if mode == MODE_MANUAL and self.coordinator.scheduler is not None:
+            await self.coordinator.scheduler.async_apply()
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
         presence = self.coordinator.presence
@@ -246,6 +263,12 @@ class FerroliClimate(CoordinatorEntity[FerroliCoordinator], ClimateEntity):
 
     async def async_turn_off(self) -> None:
         await self.async_set_hvac_mode(HVACMode.OFF)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        for manager in (self.coordinator.presence, self.coordinator.scheduler):
+            if manager is not None:
+                self.async_on_remove(manager.add_listener(self.async_write_ha_state))
 
     @callback
     def _handle_coordinator_update(self) -> None:

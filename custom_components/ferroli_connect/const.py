@@ -34,3 +34,8 @@ CONF_AWAY_TEMP = "away_temperature"
 CONF_AWAY_DELAY = "away_delay"
 DEFAULT_AWAY_TEMP = 16.0
 DEFAULT_AWAY_DELAY = 10  # minutes
+
+# Schedule run by Home Assistant (options): a schedule helper and the outside temperature
+CONF_SCHEDULE = "schedule_entity"
+CONF_OUTSIDE = "outside_entity"
+DEFAULT_COMFORT_TEMP = 20.5
