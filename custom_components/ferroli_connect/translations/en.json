@@ -219,7 +219,8 @@
           "sleep_entities": "Sleep mode",
           "sleep_after": "Bedtime from",
           "night_temperature": "Night temperature",
-          "away_delay": "Wait before switching off"
+          "away_delay": "Wait before switching off",
+          "notify_services": "Send alerts to"
         },
         "data_description": {
           "schedule_entity": "The hours you want the house warm. Create it in Helpers → Schedule. Heating starts early so it's warm on time.",
@@ -228,7 +229,8 @@
           "sleep_entities": "Phone sensors for sleep, focus or airplane mode (Home Assistant app). When one goes on after bedtime, heating goes to the night temperature until the morning.",
           "sleep_after": "Before this time, sleep or airplane mode doesn't change anything.",
           "night_temperature": "Outside the schedule's blocks and while you sleep.",
-          "away_delay": "How long everyone must be away before heating switches off, so a quick trip out changes nothing."
+          "away_delay": "How long everyone must be away before heating switches off, so a quick trip out changes nothing.",
+          "notify_services": "Phones that get an alert when the boiler has an error or low pressure, the thermostat battery is low, the house doesn't warm up or gets very cold, or the boiler stops reporting. They also always show in Home Assistant's notifications."
         }
       }
     }

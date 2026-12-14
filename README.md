@@ -114,6 +114,22 @@ must be away first (default 10 minutes).
 - Presence that is unknown or unavailable counts as home, so nothing changes by mistake.
 - The *Home/Away assist* switch pauses it per thermostat.
 
+### Alerts
+
+Always shown in Home Assistant's notifications, and sent to the phones chosen in
+**Configure → Send alerts to** (pre-filled with the Home Assistant app on each phone):
+
+- the boiler reports an error code;
+- the heating water pressure is below 0.8 bar;
+- the thermostat battery is low;
+- heating has been on for 3 hours and the room is still 1 °C or more below the target
+  without warming up;
+- the room is below 10 °C;
+- no news from the boiler for 30 minutes (cloud, internet or WiFi box down).
+
+Each alert is sent once when it starts and once when it is over (also after a restart), in
+Catalan or English, following Home Assistant's language.
+
 ### Thermostat programme (advanced)
 
 Home Assistant runs the schedule, so the thermostat's own programme is not used. To edit it
