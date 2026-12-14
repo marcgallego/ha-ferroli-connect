@@ -71,7 +71,7 @@ async def async_setup_entry(
         # the app only sends the frost level to newer WiFi firmware
         if key != "level_frost_temp" or t.new_firmware
     )
-    if coordinator.scheduler is not None and coordinator.scheduler.enabled:
+    if coordinator.scheduler is not None and coordinator.scheduler.has_schedule:
         async_add_entities(
             FerroliScheduleComfort(coordinator, t, "schedule_comfort")
             for t in coordinator.thermostats.values()

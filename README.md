@@ -71,6 +71,18 @@ blocks. Then pick it in **Configure** on the integration, with the outside tempe
   the thermostat in heat (manual) mode. Coming back home returns to what the schedule says.
 - The climate entity shows `schedule` (comfort, preheat or night) and `schedule_held`.
 
+### Sleep mode
+
+Pick your phones' sleep, focus or airplane mode sensors in **Configure** (the Home Assistant
+companion app provides them) and the bedtime (default 22:00).
+
+- From bedtime until 05:00, when any of them goes on, heating goes to the night temperature,
+  even inside a schedule block. Before bedtime it changes nothing.
+- It ends when they all go off, or in the morning when the schedule starts heating again
+  (even if a phone stays in sleep mode).
+- Without a schedule, waking up brings back the temperature from before, unless you changed
+  it during the night.
+
 ### Home/Away assist
 
 In **Settings → Devices & services → Ferroli CONNECT → Configure**, pick the people to
