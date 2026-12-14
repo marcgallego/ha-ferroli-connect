@@ -211,8 +211,8 @@
   "options": {
     "step": {
       "init": {
-        "title": "Programació, confort i estalvi",
-        "description": "Home Assistant porta la calefacció com un Nest. Tria una programació (Configuració → Dispositius i serveis → Ajudants → Programació): dins dels blocs la casa es manté a la temperatura de confort, fora a la temperatura eco, i comença a escalfar abans perquè a l'hora ja hi faci bo. Assistent Casa/Fora: quan tothom de la llista és fora, cada termòstat passa a eco fins que algú torna. Deixa un camp buit per no fer-lo servir.",
+        "title": "Programació i estalvi",
+        "description": "Els camps que deixis buits no es fan servir.",
         "data": {
           "schedule_entity": "Programació",
           "outside_entity": "Temperatura exterior",
@@ -221,11 +221,11 @@
           "away_delay": "Espera abans de passar a eco"
         },
         "data_description": {
-          "schedule_entity": "Un ajudant de programació: activat = calent (temperatura de confort), desactivat = temperatura eco.",
-          "outside_entity": "Una entitat del temps (per exemple Met.no) o un sensor de temperatura. Serveix per començar a escalfar abans quan fa més fred. Buit: la temperatura exterior del termòstat.",
-          "presence_entities": "Persones o rastrejadors (a casa/fora), o sensors binaris (on = a casa).",
-          "away_temperature": "Fora dels blocs de la programació i quan no hi ha ningú. Com més baixa, més estalvi.",
-          "away_delay": "Minuts que tothom ha d'estar fora, perquè una sortida curta no canviï res."
+          "schedule_entity": "Les hores en què vols la casa calenta. Crea-la a Ajudants → Programació. Començarà a escalfar abans perquè a l'hora ja hi faci bo.",
+          "outside_entity": "El temps de Met.no o un sensor de temperatura. Quan fa més fred, comença a escalfar abans.",
+          "presence_entities": "Quan tots són fora, la calefacció passa a eco. Quan algú torna, es recupera.",
+          "away_temperature": "Quan no cal escalfar: fora de la programació i quan no hi ha ningú. Com més baixa, més estalvi.",
+          "away_delay": "Temps que tothom ha d'estar fora abans de passar a eco, perquè una sortida curta no canviï res."
         }
       }
     }
