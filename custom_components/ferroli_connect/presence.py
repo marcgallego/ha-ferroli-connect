@@ -7,7 +7,9 @@ thermostat was switched on by hand in the meantime, it is left as it is.
 
 Coming home: when someone's location (phone GPS) gets closer to home and they
 would arrive in less time than the house needs to warm up, heating goes on
-before they arrive. If they don't get home after all, it goes off again.
+before they arrive. If they don't get home after all, it goes off again. On
+Android, the phone's detected activity (in a vehicle, on a bike, walking...)
+makes the speed estimate better and ignores GPS jumps while standing still.
 
 What was there before is stored on disk, so a restart while away still restores it.
 """
@@ -22,6 +24,7 @@ from typing import Any
 
 from homeassistant.const import STATE_HOME, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -49,6 +52,15 @@ SKIP_MODES = (MODE_HOLIDAY, MODE_OFF)
 MIN_APPROACH_KM = 0.3
 MIN_SAMPLE_TIME = timedelta(seconds=30)
 SPEED_KMH = (5.0, 100.0)  # clamp the measured speed
+# Android's detected activity: likely speeds (km/h) for each way of moving.
+ACTIVITY_SPEED_KMH = {
+    "in_vehicle": (20.0, 100.0),
+    "on_bicycle": (8.0, 30.0),
+    "running": (6.0, 15.0),
+    "on_foot": (3.0, 7.0),
+    "walking": (3.0, 7.0),
+}
+NOT_MOVING = ("still", "tilting")
 MARGIN = timedelta(minutes=10)  # start a bit earlier than strictly needed
 MIN_COMING = timedelta(minutes=30)  # give up if not home by then (at least)
 MAX_WARMUP = timedelta(hours=3)
@@ -215,6 +227,9 @@ class PresenceManager:
         km = self._home_km(state)
         if km is None:
             return
+        activity = self._activity(state)
+        if activity in NOT_MOVING:
+            return  # GPS jumps while standing still are not a trip home
         now = dt_util.utcnow()
         last = self._fixes.get(state.entity_id)
         if last is None or km > last.km:
@@ -224,7 +239,8 @@ class PresenceManager:
             return  # not enough movement yet: keep the older fix to measure against
         self._fixes[state.entity_id] = _Fix(km, now)
         hours = (now - last.at).total_seconds() / 3600
-        speed = min(max((last.km - km) / hours, SPEED_KMH[0]), SPEED_KMH[1])
+        low, high = ACTIVITY_SPEED_KMH.get(activity, SPEED_KMH)
+        speed = min(max((last.km - km) / hours, low), high)
         eta = timedelta(hours=km / speed)
         off = [uid for uid in list(self.saved) if self.is_away(uid) and uid not in self.paused]
         if not off or eta > max(self._warmup(uid) for uid in off) + MARGIN:
@@ -233,6 +249,19 @@ class PresenceManager:
         self._start_coming(max(eta * 2, MIN_COMING))
         for uid in off:
             await self.async_restore(uid)
+
+    def _activity(self, state) -> str | None:
+        """The detected activity of the phone behind a person or tracker (Android app)."""
+        tracker = state.attributes.get("source") or state.entity_id
+        registry = er.async_get(self.hass)
+        entry = registry.async_get(tracker)
+        if entry is None or entry.device_id is None:
+            return None
+        for other in er.async_entries_for_device(registry, entry.device_id):
+            if other.domain == "sensor" and other.unique_id.endswith("detected_activity"):
+                activity = self.hass.states.get(other.entity_id)
+                return activity.state if activity is not None else None
+        return None
 
     def _warmup(self, uid: str) -> timedelta:
         """How long the house needs to get back to its temperature."""

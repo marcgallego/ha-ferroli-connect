@@ -44,7 +44,7 @@ async def _setup(hass) -> MockConfigEntry:
     return entry
 
 
-def _anna(hass, km: float | None, state: str = "not_home") -> None:
+def _anna(hass, km: float | None, state: str = "not_home", source: str | None = None) -> None:
     attrs = {}
     if km is not None:
         attrs = {
@@ -52,6 +52,8 @@ def _anna(hass, km: float | None, state: str = "not_home") -> None:
             "longitude": hass.config.longitude,
             "gps_accuracy": 10,
         }
+    if source:
+        attrs["source"] = source
     hass.states.async_set("person.anna", state, attrs)
 
 
@@ -155,3 +157,101 @@ async def test_paused_assist_ignores_the_trip(hass, fake_api, freezer):
     _anna(hass, 30)
     await hass.async_block_till_done()
     assert fake_api.state["mode"] == MODE_OFF
+
+
+def _android_phone(hass, activity: str) -> None:
+    """A phone whose tracker and detected activity share a device (Android app)."""
+    from homeassistant.helpers import device_registry as dr
+    from homeassistant.helpers import entity_registry as er
+
+    app = MockConfigEntry(domain="mobile_app")
+    app.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=app.entry_id, identifiers={("mobile_app", "phone")}
+    )
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        "device_tracker", "mobile_app", "phone", device_id=device.id, suggested_object_id="phone"
+    )
+    sensor = registry.async_get_or_create(
+        "sensor",
+        "mobile_app",
+        "phone_detected_activity",
+        device_id=device.id,
+        suggested_object_id="phone_detected_activity",
+    )
+    hass.states.async_set(sensor.entity_id, activity)
+
+
+def _anna_with_phone(hass, km: float, state: str = "not_home") -> None:
+    _anna(hass, km, state, source="device_tracker.phone")
+
+
+async def _slow_approach(hass, fake_api, freezer) -> None:
+    """40 -> 39.5 km in 26 min: barely moving by GPS alone."""
+    fake_api.state["current_temp"] = 17.0
+    _anna_with_phone(hass, 0.0, "home")
+    await _setup(hass)
+    _anna_with_phone(hass, 40)
+    await hass.async_block_till_done()
+    await _after(hass, freezer, 11)
+    assert fake_api.state["mode"] == MODE_OFF
+    await _after(hass, freezer, 15)
+    _anna_with_phone(hass, 39.5)
+    await hass.async_block_till_done()
+
+
+async def test_in_a_vehicle_counts_as_driving_speed(hass, fake_api, freezer):
+    _android_phone(hass, "in_vehicle")
+    await _slow_approach(hass, fake_api, freezer)
+    # at least 20 km/h by car: home within 2 h, the house needs about 4
+    assert fake_api.state["mode"] == MODE_MANUAL
+
+
+async def test_without_activity_the_same_trip_waits(hass, fake_api, freezer):
+    await _slow_approach(hass, fake_api, freezer)
+    # 5 km/h at least: almost 8 h away
+    assert fake_api.state["mode"] == MODE_OFF
+
+
+async def test_standing_still_ignores_gps_jumps(hass, fake_api, freezer):
+    _android_phone(hass, "still")
+    fake_api.state["current_temp"] = 17.0
+    _anna_with_phone(hass, 0.0, "home")
+    await _setup(hass)
+    _anna_with_phone(hass, 40)
+    await hass.async_block_till_done()
+    await _after(hass, freezer, 11)
+    await _after(hass, freezer, 15)
+    _anna_with_phone(hass, 30)
+    await hass.async_block_till_done()
+    assert fake_api.state["mode"] == MODE_OFF
+
+
+async def test_options_are_pre_filled_with_what_is_found(hass, fake_api):
+    from homeassistant.helpers import entity_registry as er
+
+    hass.states.async_set("person.anna", "home")
+    hass.states.async_set("person.pau", "home")
+    hass.states.async_set("weather.forecast_home", "sunny", {"temperature": 8})
+    registry = er.async_get(hass)
+    focus = registry.async_get_or_create(
+        "binary_sensor", "mobile_app", "iphone_focus", suggested_object_id="iphone_focus"
+    )
+    registry.async_get_or_create(
+        "sensor", "mobile_app", "iphone_battery", suggested_object_id="iphone_battery_level"
+    )
+    entry = MockConfigEntry(domain=DOMAIN, data=CREDS, unique_id="user@example.com")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    suggested = {
+        str(key): key.description["suggested_value"]
+        for key in result["data_schema"].schema
+        if key.description and "suggested_value" in key.description
+    }
+    assert suggested[CONF_PRESENCE] == ["person.anna", "person.pau"]
+    assert suggested["outside_entity"] == "weather.forecast_home"
+    assert suggested["sleep_entities"] == [focus.entity_id]

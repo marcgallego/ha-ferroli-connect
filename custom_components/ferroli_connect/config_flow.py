@@ -14,6 +14,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, UnitOfTemperature, UnitOfTime
 from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -95,17 +96,44 @@ OPTIONS_SCHEMA = vol.Schema(
 )
 
 
+# Phone sensors from the Home Assistant app that mean "gone to sleep" (or airplane mode).
+SLEEP_SENSOR_ENDINGS = ("_focus", "_do_not_disturb_sensor", "_do_not_disturb", "_airplane_mode")
+
+
+def suggested_options(hass) -> dict[str, Any]:
+    """What can be filled in already: everyone, the weather forecast, the phones' sleep modes."""
+    suggested: dict[str, Any] = {}
+    if people := sorted(hass.states.async_entity_ids("person")):
+        suggested[CONF_PRESENCE] = people
+    weather = sorted(hass.states.async_entity_ids("weather"))
+    if weather:
+        suggested[CONF_OUTSIDE] = (
+            "weather.forecast_home" if "weather.forecast_home" in weather else weather[0]
+        )
+    sleep = sorted(
+        entry.entity_id
+        for entry in er.async_get(hass).entities.values()
+        if entry.platform == "mobile_app"
+        and entry.domain in ("binary_sensor", "sensor")
+        and entry.disabled_by is None
+        and entry.entity_id.endswith(SLEEP_SENSOR_ENDINGS)
+    )
+    if sleep:
+        suggested[CONF_SLEEP] = sleep
+    return suggested
+
+
 class FerroliOptionsFlow(OptionsFlow):
-    """Home/Away assist: who to follow and how low to go."""
+    """Schedule, presence and sleep: pre-filled with what was found, to check and save."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             return self.async_create_entry(data=user_input)
+        # Only suggest what was never set, so a field left empty on purpose stays empty.
+        values = {**suggested_options(self.hass), **self.config_entry.options}
         return self.async_show_form(
             step_id="init",
-            data_schema=self.add_suggested_values_to_schema(
-                OPTIONS_SCHEMA, self.config_entry.options
-            ),
+            data_schema=self.add_suggested_values_to_schema(OPTIONS_SCHEMA, values),
         )
 
 
