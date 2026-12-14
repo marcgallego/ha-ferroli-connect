@@ -26,7 +26,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import DOMAIN, MODE_HOLIDAY, MODE_OFF
 from .coordinator import FerroliCoordinator
 from .entity import (
     FerroliBoilerEntity,
@@ -109,6 +109,10 @@ async def async_setup_entry(
     async_add_entities(
         FerroliHeatingToday(coordinator, t, "heating_today")
         for t in thermostats_with(coordinator, "heating")
+    )
+    async_add_entities(
+        FerroliHeatingState(coordinator, t, "heating_state")
+        for t in coordinator.thermostats.values()
     )
     if coordinator.scheduler is not None and coordinator.scheduler.has_schedule:
         async_add_entities(
@@ -217,3 +221,52 @@ class FerroliHeatRate(FerroliThermostatEntity, SensorEntity):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         self.async_on_remove(self.coordinator.scheduler.add_listener(self.async_write_ha_state))
+
+
+HEATING_STATES = {
+    # state: icon
+    "comfort": "mdi:sofa",
+    "preheat": "mdi:radiator",
+    "night": "mdi:weather-night",
+    "manual": "mdi:hand-back-right",
+    "away": "mdi:home-export-outline",
+    "off": "mdi:power",
+}
+
+
+class FerroliHeatingState(FerroliThermostatEntity, SensorEntity):
+    """What the heating is doing now, in one word."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(HEATING_STATES)
+
+    @property
+    def native_value(self) -> str | None:
+        uid = self._thermostat.unique_id
+        state = self._state
+        mode = state.get("mode")
+        presence, scheduler = self.coordinator.presence, self.coordinator.scheduler
+        if mode is None:
+            return None
+        if mode == MODE_HOLIDAY or (presence is not None and presence.is_away(uid)):
+            return "away"
+        if mode == MODE_OFF:
+            return "off"
+        if scheduler is None or uid in scheduler.held:
+            return "manual"
+        phase = scheduler.phase.get(uid) if scheduler.is_active(uid) else None
+        if phase in ("night", "sleep"):
+            return "night"
+        if phase in ("comfort", "preheat"):
+            return phase
+        return "manual"
+
+    @property
+    def icon(self) -> str | None:
+        return HEATING_STATES.get(self.native_value or "", "mdi:thermostat")
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        for manager in (self.coordinator.presence, self.coordinator.scheduler):
+            if manager is not None:
+                self.async_on_remove(manager.add_listener(self.async_write_ha_state))

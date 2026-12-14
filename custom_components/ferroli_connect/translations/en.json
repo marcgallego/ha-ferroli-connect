@@ -72,6 +72,17 @@
       },
       "heat_rate": {
         "name": "Heat-up rate"
+      },
+      "heating_state": {
+        "name": "Heating state",
+        "state": {
+          "comfort": "Comfort",
+          "preheat": "Warming up early",
+          "night": "Night",
+          "manual": "Set by hand",
+          "away": "Away",
+          "off": "Off"
+        }
       }
     },
     "binary_sensor": {
