@@ -66,6 +66,9 @@
       },
       "wifi_signal": {
         "name": "Senyal WiFi"
+      },
+      "heating_today": {
+        "name": "Temps escalfant avui"
       }
     },
     "binary_sensor": {
@@ -111,7 +114,7 @@
     },
     "date": {
       "holiday_end": {
-        "name": "Fi de les vacances"
+        "name": "Vacances fins al"
       }
     },
     "text": {
@@ -135,6 +138,24 @@
       },
       "schedule_sun": {
         "name": "Programa diumenge"
+      }
+    },
+    "switch": {
+      "away_assist": {
+        "name": "Assistent Casa/Fora"
+      }
+    },
+    "climate": {
+      "thermostat": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "none": "Normal",
+              "eco": "Eco",
+              "away": "Vacances"
+            }
+          }
+        }
       }
     }
   },
@@ -177,6 +198,23 @@
         "end_date": {
           "name": "Data de fi",
           "description": "Últim dia de les vacances."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Assistent Casa/Fora",
+        "description": "Com el mode Eco del Nest: quan tothom de la llista és fora, cada termòstat manté la temperatura eco; quan algú torna, recupera el que hi havia. Deixa la llista buida per desactivar-ho. El preset Eco fa el mateix a mà.",
+        "data": {
+          "presence_entities": "Persones a seguir",
+          "away_temperature": "Temperatura eco",
+          "away_delay": "Espera abans de passar a eco"
+        },
+        "data_description": {
+          "presence_entities": "Persones o rastrejadors (a casa/fora), o sensors binaris (on = a casa).",
+          "away_delay": "Minuts que tothom ha d'estar fora, perquè una sortida curta no canviï res."
         }
       }
     }

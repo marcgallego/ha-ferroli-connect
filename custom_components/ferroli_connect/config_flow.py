@@ -6,12 +6,27 @@ from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
-from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
+from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, UnitOfTemperature, UnitOfTime
+from homeassistant.core import callback
+from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import FerroliApi, FerroliAuthError
-from .const import CONF_TOKEN, DOMAIN
+from .const import (
+    CONF_AWAY_DELAY,
+    CONF_AWAY_TEMP,
+    CONF_PRESENCE,
+    CONF_TOKEN,
+    DEFAULT_AWAY_DELAY,
+    DEFAULT_AWAY_TEMP,
+    DOMAIN,
+)
 
 CONF_REMEMBER = "remember_password"
 SCHEMA = vol.Schema(
@@ -34,8 +49,56 @@ def _entry_data(username: str, token: str, user_input: dict[str, Any]) -> dict[s
     return data
 
 
+OPTIONS_SCHEMA = vol.Schema(
+    {
+        vol.Optional(CONF_PRESENCE, default=[]): selector.EntitySelector(
+            selector.EntitySelectorConfig(
+                domain=["person", "device_tracker", "binary_sensor"], multiple=True
+            )
+        ),
+        vol.Required(CONF_AWAY_TEMP, default=DEFAULT_AWAY_TEMP): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=5,
+                max=25,
+                step=0.5,
+                unit_of_measurement=UnitOfTemperature.CELSIUS,
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
+        vol.Required(CONF_AWAY_DELAY, default=DEFAULT_AWAY_DELAY): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0,
+                max=120,
+                step=1,
+                unit_of_measurement=UnitOfTime.MINUTES,
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
+    }
+)
+
+
+class FerroliOptionsFlow(OptionsFlow):
+    """Home/Away assist: who to follow and how low to go."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                OPTIONS_SCHEMA, self.config_entry.options
+            ),
+        )
+
+
 class FerroliConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> FerroliOptionsFlow:
+        return FerroliOptionsFlow()
 
     async def _check(self, username: str, password: str, errors: dict[str, str]) -> str | None:
         """Log in and return the token (only the token is stored, not the password)."""

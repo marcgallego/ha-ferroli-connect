@@ -10,6 +10,7 @@ from homeassistant.components.climate import (
     ATTR_HVAC_MODE,
     ATTR_PRESET_MODE,
     PRESET_AWAY,
+    PRESET_ECO,
     PRESET_NONE,
     SERVICE_SET_HVAC_MODE,
     SERVICE_SET_PRESET_MODE,
@@ -156,7 +157,7 @@ def test_schedule_text_errors(text):
 
 
 # ------------------------------------------------------------------ entities
-async def test_schedule_text_entities(hass, fake_api):
+async def test_schedule_text_entities(hass, fake_api, programme_entities):
     await _setup(hass)
     assert hass.states.get(MONDAY).state == WEEKDAY
     assert hass.states.get("text.sala_schedule_sunday").state == WEEKEND
@@ -176,7 +177,7 @@ async def test_schedule_text_entities(hass, fake_api):
         )
 
 
-async def test_schedule_services(hass, fake_api):
+async def test_schedule_services(hass, fake_api, programme_entities):
     await _setup(hass)
     result = await hass.services.async_call(
         DOMAIN, "get_schedule", {ATTR_ENTITY_ID: CLIMATE_ID}, blocking=True, return_response=True
@@ -203,64 +204,82 @@ async def test_schedule_services(hass, fake_api):
         )
 
 
-async def test_holiday_preset_and_date(hass, fake_api):
+async def test_holiday_date_and_preset(hass, fake_api):
     await _setup(hass)
-    assert hass.states.get(CLIMATE_ID).attributes[ATTR_PRESET_MODE] == PRESET_NONE
+    climate = hass.states.get(CLIMATE_ID)
+    assert climate.attributes[ATTR_PRESET_MODE] == PRESET_NONE
+    assert climate.attributes["preset_modes"] == [PRESET_NONE, PRESET_ECO]
+    assert hass.states.get("date.sala_holiday_until").state == "unknown"
     today = datetime.now(UTC).date()
     end = today + timedelta(days=7)
 
-    # choosing the date first only remembers it
-    await hass.services.async_call(
-        "date", "set_value", {ATTR_ENTITY_ID: "date.sala_holiday_end", "date": end}, blocking=True
-    )
-    assert fake_api.send.await_count == 0
-    assert hass.states.get("date.sala_holiday_end").state == end.isoformat()
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            "date",
+            "set_value",
+            {ATTR_ENTITY_ID: "date.sala_holiday_until", "date": today},
+            blocking=True,
+        )
 
+    # choosing the date starts holiday mode, from tomorrow
     await hass.services.async_call(
-        CLIMATE,
-        SERVICE_SET_PRESET_MODE,
-        {ATTR_ENTITY_ID: CLIMATE_ID, ATTR_PRESET_MODE: PRESET_AWAY},
-        blocking=True,
+        "date", "set_value", {ATTR_ENTITY_ID: "date.sala_holiday_until", "date": end}, blocking=True
     )
     msgs = _last(fake_api)
     assert msgs[0x100F] == bytes([MODE_HOLIDAY])
     assert msgs[0x101B] == struct.pack(
         ">IIB", _midnight(end), _midnight(today + timedelta(days=1)), 1
     )
-    assert hass.states.get(CLIMATE_ID).attributes[ATTR_PRESET_MODE] == PRESET_AWAY
+    climate = hass.states.get(CLIMATE_ID)
+    assert climate.attributes[ATTR_PRESET_MODE] == PRESET_AWAY
+    assert climate.state == HVACMode.HEAT
+    assert hass.states.get("date.sala_holiday_until").state == end.isoformat()
 
-    # in holiday mode, changing the date is sent straight away
+    # in holiday mode, changing the date only moves the end
     later = end + timedelta(days=3)
     await hass.services.async_call(
-        "date", "set_value", {ATTR_ENTITY_ID: "date.sala_holiday_end", "date": later}, blocking=True
+        "date",
+        "set_value",
+        {ATTR_ENTITY_ID: "date.sala_holiday_until", "date": later},
+        blocking=True,
     )
     msgs = _last(fake_api)
     assert set(msgs) == {0x0017, 0x101B}
     assert struct.unpack(">IIB", msgs[0x101B])[0] == _midnight(later)
-    assert hass.states.get("date.sala_holiday_end").state == later.isoformat()
+    assert hass.states.get("date.sala_holiday_until").state == later.isoformat()
 
+    # preset normal ends it: heating in manual, holiday switched off in the same packet
     await hass.services.async_call(
         CLIMATE,
         SERVICE_SET_PRESET_MODE,
         {ATTR_ENTITY_ID: CLIMATE_ID, ATTR_PRESET_MODE: PRESET_NONE},
         blocking=True,
     )
-    # leaving holiday mode also switches the holiday off, in the same packet
     msgs = _last(fake_api)
-    assert msgs[0x100F] == b"\x00"
+    assert msgs[0x100F] == b"\x01"
     assert msgs[0x101B] == struct.pack(
         ">IIB", _midnight(later), _midnight(today + timedelta(days=1)), 0
     )
     assert fake_api.state["holiday"]["enabled"] is False
+    assert hass.states.get("date.sala_holiday_until").state == "unknown"
 
     # with the holiday off, a mode change carries no holiday data
     await hass.services.async_call(
         CLIMATE,
         SERVICE_SET_HVAC_MODE,
-        {ATTR_ENTITY_ID: CLIMATE_ID, ATTR_HVAC_MODE: HVACMode.HEAT},
+        {ATTR_ENTITY_ID: CLIMATE_ID, ATTR_HVAC_MODE: HVACMode.OFF},
         blocking=True,
     )
     assert set(_last(fake_api)) == {0x100F, 0x0017}
+
+
+async def test_away_preset_starts_a_two_day_holiday(hass, fake_api):
+    await _setup(hass)
+    # not offered outside holiday mode, but still accepted from automations
+    climate = hass.data["climate"].get_entity(CLIMATE_ID)
+    await climate.async_set_preset_mode(PRESET_AWAY)
+    today = datetime.now(UTC).date()
+    assert struct.unpack(">IIB", _last(fake_api)[0x101B])[0] == _midnight(today + timedelta(days=2))
 
 
 def test_set_mode_clears_enabled_holiday_only():
@@ -292,7 +311,7 @@ async def test_holiday_service(hass, fake_api):
     assert _last(fake_api)[0x100F] == bytes([MODE_HOLIDAY])
 
 
-async def test_level_temperatures(hass, fake_api):
+async def test_level_temperatures(hass, fake_api, programme_entities):
     await _setup(hass)
     assert float(hass.states.get("number.sala_eco_temperature_t2").state) == 18.0
     assert float(hass.states.get("number.sala_frost_temperature_t1").state) == 8.0

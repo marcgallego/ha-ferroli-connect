@@ -121,6 +121,23 @@ async def main(args: argparse.Namespace) -> int:
             ok = st["program"][idx] == slots
             print(f"{'✅' if ok else '❌'} El núvol diu: {slots_to_text(st['program'][idx])}")
 
+        if args.resume:
+            st = await api.get_thermostat_state(t)
+            if st["mode"] != MODE_AUTO:
+                print(
+                    "\nℹ️  --resume prova anul·lar un override: posa'l abans en auto (--mode auto)"
+                )
+            elif not st["override"]:
+                print("\nℹ️  No hi ha override. Crea'n un amb --temp (en auto) i torna a provar")
+            else:
+                await api.send(t, protocol.set_override_state(t.sdid, False))
+                print(f"\n✅ Anul·lació de l'override enviada (era {st['override_temp']} °C)")
+                st = await wait_for(api, t, lambda st: not st["override"], timeout=60)
+                ok = not st["override"]
+                print(
+                    f"{'✅' if ok else '❌'} El núvol diu: override={st['override']}, "
+                    f"consigna {st['target_temp']} °C"
+                )
         if args.token_info:
             await token_info(session, api)
         if args.push:
@@ -538,6 +555,7 @@ if __name__ == "__main__":
     )
     p.add_argument("--new", action="store_true", help="prova programa, nivells i vacances")
     p.add_argument("--push", type=int, metavar="SEGONS", help="escolta MQTT aquests segons")
+    p.add_argument("--resume", action="store_true", help="anul·la l'override (torna al programa)")
     p.add_argument("--token-info", action="store_true", help="durada i renovació del token")
     a = p.parse_args()
     logging.basicConfig(level=logging.DEBUG if a.debug else logging.WARNING)

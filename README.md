@@ -22,16 +22,23 @@ than 30 days offline). If the cloud rejects it, Home Assistant asks for the pass
 
 ## Features
 
-| HA mode | Ferroli mode | Changing the temperature… |
-|---------|--------------|---------------------------|
-| `auto`  | Schedule (0) | sets a temporary override until the next schedule change (same as the app) |
-| `heat`  | Manual (1)   | sets the manual setpoint |
-| `off`   | Off / frost protection (4) | sets the frost protection temperature |
+Simple, like a Nest: the thermostat is **heat** or **off**, with one temperature.
+Home Assistant runs the schedule, so the thermostat is kept in manual mode.
 
-- Preset **away** = holiday mode (2). It runs until the date in the *Holiday end* entity
-  (default: the day after tomorrow), or call `ferroli_connect.set_holiday`.
-  Leaving holiday mode from Home Assistant also switches the holiday off. The official app
-  leaves it on, and the thermostat then goes back into holiday mode by itself on the start date.
+| HA | Ferroli mode | Changing the temperature… |
+|----|--------------|---------------------------|
+| `heat` | Manual (1) | sets the temperature |
+| `off`  | Off / frost protection (4) | switches to heat at that temperature |
+
+- Preset **eco** lowers the temperature to the eco temperature (default 16 °C) and stays
+  there until you pick **normal** (which brings back the temperature from before) or change
+  the temperature. Home/Away assist (below) does the same on its own when nobody is home.
+- **Holiday**: choose the last day in *Holiday until* (or call `ferroli_connect.set_holiday`);
+  the thermostat stays in holiday mode from tomorrow until then, and the preset shows
+  **away**. Preset **normal** ends it early. Leaving holiday mode also switches the holiday
+  off (the official app leaves it on, and the thermostat then goes back into it by itself).
+- If the thermostat is put in its own programme from the app, it shows as `heat`; changing
+  the temperature from Home Assistant switches it back to manual.
 - Changes arrive within seconds over a persistent MQTT connection, like in the app;
   the cloud is also polled every 60 s as a fallback.
 
@@ -39,15 +46,30 @@ than 30 days offline). If the cloud rejects it, Home Assistant asks for the pass
 
 | Entity | Type |
 |--------|------|
-| Schedule Monday … Sunday | text (editable) |
-| Comfort (T3), eco (T2), frost (T1) temperatures used by the schedule | number |
-| Holiday end | date |
+| Holiday until | date |
+| Thermostat programme: Schedule Monday … Sunday, and its comfort (T3), eco (T2), frost (T1) temperatures (disabled by default: Home Assistant runs the schedule) | text / number |
 | Outside temperature (from the thermostat; without an outdoor probe it may come from Ferroli's weather service) | sensor |
 | Battery (low), WiFi signal (disabled by default) | binary sensor / sensor |
+| Heating time today (hours the thermostat asked for heat, from midnight) | sensor |
+| Home/Away assist (only when people are chosen, see below) | switch |
 
-### Weekly schedule
+### Home/Away assist
 
-Each day is written as the times where the level changes, in whole or half hours,
+Like Nest Eco. In **Settings → Devices & services → Ferroli CONNECT → Configure**, pick the
+people to follow (persons, device trackers, or binary sensors where on = home), the eco
+temperature (default 16 °C) and how long everyone must be away first (default 10 minutes).
+
+- When everyone is away, each thermostat switches to manual at the eco temperature
+  (holiday and off are left alone).
+- When someone comes back, the previous mode and temperature return. If you changed the
+  thermostat while away, your change is kept.
+- Presence that is unknown or unavailable counts as home, so nothing changes by mistake.
+- The *Home/Away assist* switch pauses it per thermostat.
+
+### Thermostat programme (advanced)
+
+Home Assistant runs the schedule, so the thermostat's own programme is not used. To edit it
+anyway, enable the *Schedule* entities. Each day is written as the times where the level changes, in whole or half hours,
 starting at 00:00:
 
 ```text
@@ -119,6 +141,7 @@ python3 -m venv .venv && .venv/bin/pip install aiohttp paho-mqtt
 .venv/bin/python tools/test_connection.py --dhw 50       # hot water setpoint
 .venv/bin/python tools/test_connection.py --all          # try every command and restore the state
 .venv/bin/python tools/test_connection.py --new          # schedule, level temperature, holiday (restored)
+.venv/bin/python tools/test_connection.py --resume       # cancel a temporary change (auto mode)
 .venv/bin/python tools/test_connection.py --push 120     # print what the WiFi box pushes over MQTT
 .venv/bin/python tools/test_connection.py --token-info   # token lifetime and refresh
 ```

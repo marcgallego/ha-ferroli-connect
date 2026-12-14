@@ -27,3 +27,10 @@ NEW_WIFI_VERSION = 42
 # Renew the cloud token (valid 30 days) when less than this is left (seconds)
 TOKEN_REFRESH_MARGIN = 7 * 24 * 3600
 CONF_TOKEN = "token"
+
+# Home/Away assist (options)
+CONF_PRESENCE = "presence_entities"
+CONF_AWAY_TEMP = "away_temperature"
+CONF_AWAY_DELAY = "away_delay"
+DEFAULT_AWAY_TEMP = 16.0
+DEFAULT_AWAY_DELAY = 10  # minutes

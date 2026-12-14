@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from homeassistant.components.sensor import (
+    RestoreSensor,
     SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
@@ -17,9 +19,12 @@ from homeassistant.const import (
     EntityCategory,
     UnitOfPressure,
     UnitOfTemperature,
+    UnitOfTime,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .coordinator import FerroliCoordinator
@@ -101,6 +106,10 @@ async def async_setup_entry(
         for desc in THERMOSTAT_SENSORS
         for t in thermostats_with(coordinator, desc.key)
     )
+    async_add_entities(
+        FerroliHeatingToday(coordinator, t, "heating_today")
+        for t in thermostats_with(coordinator, "heating")
+    )
 
 
 class FerroliSensor(FerroliBoilerEntity, SensorEntity):
@@ -125,3 +134,65 @@ class FerroliThermostatSensor(FerroliThermostatEntity, SensorEntity):
     @property
     def native_value(self):
         return self._state.get(self._key)
+
+
+# While heating, update the running total this often even without new data.
+HEATING_TICK = timedelta(minutes=1)
+
+
+class FerroliHeatingToday(FerroliThermostatEntity, RestoreSensor):
+    """Hours the thermostat asked for heat today (resets at local midnight)."""
+
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.HOURS
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_suggested_display_precision = 1
+    _attr_icon = "mdi:fire-circle"
+
+    def __init__(self, coordinator, thermostat, key: str) -> None:
+        super().__init__(coordinator, thermostat, key)
+        self._seconds = 0.0
+        self._day = dt_util.now().date()
+        self._since: datetime | None = None  # heating since (last accounted moment)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        data = await self.async_get_last_sensor_data()
+        if (
+            last is not None
+            and data is not None
+            and data.native_value is not None
+            and dt_util.as_local(last.last_updated).date() == self._day
+        ):
+            self._seconds = float(data.native_value) * 3600
+        self._account()
+        self.async_on_remove(async_track_time_interval(self.hass, self._tick, HEATING_TICK))
+
+    def _account(self) -> None:
+        """Add the time since the last call if it was heating, splitting at midnight."""
+        now = dt_util.now()
+        if now.date() != self._day:
+            if self._since is not None:
+                midnight = dt_util.start_of_local_day(now)
+                self._since = max(self._since, midnight)
+            self._seconds = 0.0
+            self._day = now.date()
+        if self._since is not None:
+            self._seconds += max((now - self._since).total_seconds(), 0)
+        self._since = now if self._state.get("heating") else None
+
+    @callback
+    def _tick(self, _now) -> None:
+        if self._since is not None or dt_util.now().date() != self._day:
+            self._account()
+            self.async_write_ha_state()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._account()
+        super()._handle_coordinator_update()
+
+    @property
+    def native_value(self) -> float:
+        return round(self._seconds / 3600, 3)

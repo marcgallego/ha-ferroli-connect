@@ -12,6 +12,7 @@ from homeassistant.helpers.typing import ConfigType
 from .api import FerroliApi
 from .const import CONF_TOKEN, DOMAIN
 from .coordinator import FerroliCoordinator
+from .presence import PresenceManager
 from .services import async_setup_services
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -23,6 +24,7 @@ PLATFORMS = [
     Platform.NUMBER,
     Platform.SELECT,
     Platform.SENSOR,
+    Platform.SWITCH,
     Platform.TEXT,
 ]
 
@@ -51,10 +53,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await coordinator.async_config_entry_first_refresh()
     if api.token:
         store_token(api.token)
+    coordinator.presence = PresenceManager(hass, coordinator, dict(entry.options))
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await coordinator.async_start_push()
+    await coordinator.presence.async_start()
+    entry.async_on_unload(coordinator.presence.async_stop)
+    entry.async_on_unload(entry.add_update_listener(_options_updated))
     return True
+
+
+async def _options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    # Also called when the token is renewed (entry data): reload only for new options.
+    coordinator: FerroliCoordinator = hass.data[DOMAIN][entry.entry_id]
+    if dict(entry.options) != coordinator.presence.options:
+        await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
