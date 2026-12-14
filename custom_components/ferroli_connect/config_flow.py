@@ -20,13 +20,13 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import FerroliApi, FerroliAuthError
 from .const import (
     CONF_AWAY_DELAY,
-    CONF_AWAY_TEMP,
+    CONF_NIGHT_TEMP,
     CONF_OUTSIDE,
     CONF_PRESENCE,
     CONF_SCHEDULE,
     CONF_TOKEN,
     DEFAULT_AWAY_DELAY,
-    DEFAULT_AWAY_TEMP,
+    DEFAULT_NIGHT_TEMP,
     DOMAIN,
 )
 
@@ -64,7 +64,7 @@ OPTIONS_SCHEMA = vol.Schema(
                 domain=["person", "device_tracker", "binary_sensor"], multiple=True
             )
         ),
-        vol.Required(CONF_AWAY_TEMP, default=DEFAULT_AWAY_TEMP): selector.NumberSelector(
+        vol.Required(CONF_NIGHT_TEMP, default=DEFAULT_NIGHT_TEMP): selector.NumberSelector(
             selector.NumberSelectorConfig(
                 min=5,
                 max=25,

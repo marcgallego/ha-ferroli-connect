@@ -157,7 +157,6 @@
           "preset_mode": {
             "state": {
               "none": "Normal",
-              "eco": "Eco",
               "away": "Holiday"
             }
           }
@@ -217,15 +216,15 @@
           "schedule_entity": "Schedule",
           "outside_entity": "Outside temperature",
           "presence_entities": "People to follow",
-          "away_temperature": "Eco temperature",
-          "away_delay": "Wait before going eco"
+          "night_temperature": "Night temperature",
+          "away_delay": "Wait before switching off"
         },
         "data_description": {
           "schedule_entity": "The hours you want the house warm. Create it in Helpers → Schedule. Heating starts early so it's warm on time.",
           "outside_entity": "Met.no weather or a temperature sensor. When it's colder, heating starts earlier.",
-          "presence_entities": "When they're all away, heating goes to eco. When someone is back, it comes back.",
-          "away_temperature": "When no heat is needed: outside the schedule and when nobody is home. Lower saves more.",
-          "away_delay": "How long everyone must be away before going eco, so a quick trip out changes nothing."
+          "presence_entities": "When they're all away, heating switches off. When someone is back, it comes on again.",
+          "night_temperature": "Outside the schedule's blocks, for example while you sleep.",
+          "away_delay": "How long everyone must be away before heating switches off, so a quick trip out changes nothing."
         }
       }
     }

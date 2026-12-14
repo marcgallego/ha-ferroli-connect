@@ -30,9 +30,9 @@ CONF_TOKEN = "token"
 
 # Home/Away assist (options)
 CONF_PRESENCE = "presence_entities"
-CONF_AWAY_TEMP = "away_temperature"
+CONF_NIGHT_TEMP = "night_temperature"
 CONF_AWAY_DELAY = "away_delay"
-DEFAULT_AWAY_TEMP = 16.0
+DEFAULT_NIGHT_TEMP = 17.0
 DEFAULT_AWAY_DELAY = 10  # minutes
 
 # Schedule run by Home Assistant (options): a schedule helper and the outside temperature

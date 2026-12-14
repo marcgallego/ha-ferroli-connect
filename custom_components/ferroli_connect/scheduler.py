@@ -3,15 +3,15 @@
 A schedule helper (the weekly grid) says when the house should be warm:
 
 - inside a block: the comfort temperature (a number entity per thermostat);
-- outside: the eco temperature (the same as Home/Away assist).
+- outside (at night): the night temperature.
 
 It starts heating early so the comfort temperature is reached when a block
 starts. How long that takes is learned from the room temperature while heating
 up, and adjusted for the outside temperature (met.no or any sensor).
 
 A temperature set by hand (in Home Assistant, the app or on the thermostat)
-holds until the next change of the schedule. Holiday, off and eco (Home/Away)
-win over the schedule. The thermostat is only driven while in manual mode.
+holds until the next change of the schedule. Holiday and off (also when nobody
+is home) win over the schedule: it only drives the thermostat in manual mode.
 """
 
 from __future__ import annotations
@@ -30,11 +30,11 @@ from homeassistant.util import dt as dt_util
 
 from . import protocol
 from .const import (
-    CONF_AWAY_TEMP,
+    CONF_NIGHT_TEMP,
     CONF_OUTSIDE,
     CONF_SCHEDULE,
-    DEFAULT_AWAY_TEMP,
     DEFAULT_COMFORT_TEMP,
+    DEFAULT_NIGHT_TEMP,
     DOMAIN,
     MODE_MANUAL,
 )
@@ -54,7 +54,7 @@ LEARN_WEIGHT = 0.3
 # Our own commands can come back late from the cloud: not a change by hand.
 OWN_ECHO = timedelta(seconds=90)
 
-COMFORT, ECO, PREHEAT = "comfort", "eco", "preheat"
+COMFORT, NIGHT, PREHEAT = "comfort", "night", "preheat"
 
 
 @dataclass
@@ -73,7 +73,7 @@ class ScheduleManager:
         self.coordinator = coordinator
         self.schedule_entity: str | None = options.get(CONF_SCHEDULE)
         self.outside_entity: str | None = options.get(CONF_OUTSIDE)
-        self.eco_temp: float = options.get(CONF_AWAY_TEMP, DEFAULT_AWAY_TEMP)
+        self.night_temp: float = options.get(CONF_NIGHT_TEMP, DEFAULT_NIGHT_TEMP)
         entry_id = coordinator.config_entry.entry_id
         self._store: Store[dict] = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}.schedule")
         self.comfort: dict[str, float] = {}
@@ -184,7 +184,7 @@ class ScheduleManager:
 
     def preheat_time(self, uid: str, room: float | None) -> timedelta:
         """How long it takes to reach comfort from `room`, at today's outside temperature."""
-        rise = self.comfort_temp(uid) - (room if room is not None else self.eco_temp)
+        rise = self.comfort_temp(uid) - (room if room is not None else self.night_temp)
         if rise <= 0:
             return timedelta(0)
         rate = self.heat_rate(uid)
@@ -214,22 +214,17 @@ class ScheduleManager:
         room = self._state(uid).get("current_temp")
         if next_on is not None and dt_util.now() >= next_on - self.preheat_time(uid, room):
             return PREHEAT
-        return ECO
+        return NIGHT
 
     def target(self, uid: str) -> float | None:
         phase = self.phase.get(uid)
         if phase is None:
             return None
-        return self.eco_temp if phase == ECO else self.comfort_temp(uid)
+        return self.night_temp if phase == NIGHT else self.comfort_temp(uid)
 
     def _in_charge(self, uid: str) -> bool:
-        """The schedule drives this thermostat now (manual mode, not eco, not held)."""
-        presence = self.coordinator.presence
-        return (
-            self._state(uid).get("mode") == MODE_MANUAL
-            and not (presence and presence.is_eco(uid))
-            and uid not in self.held
-        )
+        """The schedule drives this thermostat now (manual mode, not held)."""
+        return self._state(uid).get("mode") == MODE_MANUAL and uid not in self.held
 
     def is_active(self, uid: str) -> bool:
         return self.enabled and self.phase.get(uid) is not None
@@ -326,12 +321,7 @@ class ScheduleManager:
             return False
         state = self._state(uid)
         room = state.get("current_temp")
-        if (
-            self.phase.get(uid) == ECO
-            or state.get("mode") != MODE_MANUAL
-            or uid in self.held
-            or (self.coordinator.presence and self.coordinator.presence.is_eco(uid))
-        ):
+        if self.phase.get(uid) == NIGHT or state.get("mode") != MODE_MANUAL or uid in self.held:
             del self._heatup[uid]  # interrupted: nothing to learn
             return True
         if room is None or room < heatup.target - 0.2:
