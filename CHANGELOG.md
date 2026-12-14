@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.11.0](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.10.0...v0.11.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* Heating state sensor, remove sleep mode ([#25](https://github.com/marcgallego/ha-ferroli-connect/issues/25))
+
+### Features
+
+* Heating state sensor, remove sleep mode ([#25](https://github.com/marcgallego/ha-ferroli-connect/issues/25)) ([5bd31ff](https://github.com/marcgallego/ha-ferroli-connect/commit/5bd31ff7c3c084538e9796c17751f0963833fb92))
+
+
+### Bug Fixes
+
+* location warnings no longer lost on every restart ([#26](https://github.com/marcgallego/ha-ferroli-connect/issues/26)) ([c27c6ab](https://github.com/marcgallego/ha-ferroli-connect/commit/c27c6ab2a9c2dc5431b9a02a35e32529c66e614b))
+
 ## [0.10.0](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.9.1...v0.10.0) (2026-12-14)
 
 
