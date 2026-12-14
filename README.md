@@ -114,6 +114,19 @@ must be away first (default 10 minutes).
 - Presence that is unknown or unavailable counts as home, so nothing changes by mistake.
 - The *Home/Away assist* switch pauses it per thermostat.
 
+### Heating water from the weather
+
+Turn on **Heating water from the weather** in **Configure**. Home Assistant then sets the
+boiler's heating water temperature from the outside temperature (the one chosen there,
+e.g. Met.no): cooler water when it's mild, so a condensing boiler burns less gas.
+
+- 0 °C outside or colder: *Water on cold days* (default 60 °C). 16 °C or warmer: *Water on
+  mild days* (default 40 °C). In between, a straight line. Changes under 2 °C aren't sent.
+- If the house struggles to warm up (heating for 45 minutes and still 1.5 °C or more below
+  the target), the water goes to the cold-day temperature until the room is within 0.5 °C.
+- It's checked every 15 minutes. While it's on, a heating water temperature set by hand is
+  replaced at the next check.
+
 ### Alerts
 
 Always shown in Home Assistant's notifications, and sent to the phones chosen in

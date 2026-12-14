@@ -220,6 +220,9 @@
           "sleep_after": "Bedtime from",
           "night_temperature": "Night temperature",
           "away_delay": "Wait before switching off",
+          "water_auto": "Heating water from the weather",
+          "water_min": "Water on mild days",
+          "water_max": "Water on cold days",
           "notify_services": "Send alerts to"
         },
         "data_description": {
@@ -230,6 +233,9 @@
           "sleep_after": "Before this time, sleep or airplane mode doesn't change anything.",
           "night_temperature": "Outside the schedule's blocks and while you sleep.",
           "away_delay": "How long everyone must be away before heating switches off, so a quick trip out changes nothing.",
+          "water_auto": "Home Assistant sets the boiler's heating water temperature from the outside temperature: cooler water when it's mild, so the condensing boiler burns less gas. If the house struggles to warm up, it goes to the cold-day temperature until it gets there.",
+          "water_min": "At 16 °C outside or warmer.",
+          "water_max": "At 0 °C outside or colder. Also the most it will ever ask for.",
           "notify_services": "Phones that get an alert when the boiler has an error or low pressure, the thermostat battery is low, the house doesn't warm up or gets very cold, or the boiler stops reporting. They also always show in Home Assistant's notifications."
         }
       }

@@ -29,9 +29,14 @@ from .const import (
     CONF_SLEEP,
     CONF_SLEEP_AFTER,
     CONF_TOKEN,
+    CONF_WATER_AUTO,
+    CONF_WATER_MAX,
+    CONF_WATER_MIN,
     DEFAULT_AWAY_DELAY,
     DEFAULT_NIGHT_TEMP,
     DEFAULT_SLEEP_AFTER,
+    DEFAULT_WATER_MAX,
+    DEFAULT_WATER_MIN,
     DOMAIN,
 )
 
@@ -80,6 +85,25 @@ OPTIONS_SCHEMA = vol.Schema(
                 min=5,
                 max=25,
                 step=0.5,
+                unit_of_measurement=UnitOfTemperature.CELSIUS,
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
+        vol.Required(CONF_WATER_AUTO, default=False): selector.BooleanSelector(),
+        vol.Required(CONF_WATER_MIN, default=DEFAULT_WATER_MIN): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=25,
+                max=80,
+                step=1,
+                unit_of_measurement=UnitOfTemperature.CELSIUS,
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
+        vol.Required(CONF_WATER_MAX, default=DEFAULT_WATER_MAX): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=30,
+                max=85,
+                step=1,
                 unit_of_measurement=UnitOfTemperature.CELSIUS,
                 mode=selector.NumberSelectorMode.BOX,
             )
