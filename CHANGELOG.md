@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.9.0...v0.9.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* don't warn about a phone that is only offline for a while ([#21](https://github.com/marcgallego/ha-ferroli-connect/issues/21)) ([ababb29](https://github.com/marcgallego/ha-ferroli-connect/commit/ababb29a7a6eb39eb8cfa108d6e2048d58027986))
+
 ## [0.9.0](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.8.0...v0.9.0) (2026-12-14)
 
 
