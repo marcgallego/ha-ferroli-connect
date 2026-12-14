@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import Any
 
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -11,9 +10,6 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .api import Thermostat
 from .const import DOMAIN
 from .coordinator import FerroliCoordinator
-
-# The cloud needs a few seconds before boiler_points reflects a command.
-REFRESH_DELAY = 8
 
 
 class FerroliBoilerEntity(CoordinatorEntity[FerroliCoordinator]):
@@ -44,15 +40,7 @@ class FerroliBoilerEntity(CoordinatorEntity[FerroliCoordinator]):
         return super().available and self._state.get(self._key) is not None
 
     async def _send(self, payload: bytes, **optimistic: Any) -> None:
-        await self.coordinator.api.send(self._box, payload)
-        if self._state:
-            self._state.update(optimistic)
-            self.coordinator.async_update_listeners()
-        self.hass.async_create_task(self._delayed_refresh())
-
-    async def _delayed_refresh(self) -> None:
-        await asyncio.sleep(REFRESH_DELAY)
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_command(self._box, payload, boiler=True, **optimistic)
 
 
 def boilers_with(coordinator: FerroliCoordinator, key: str) -> list[Thermostat]:
@@ -98,15 +86,7 @@ class FerroliThermostatEntity(CoordinatorEntity[FerroliCoordinator]):
         return super().available and bool(self._state)
 
     async def _send(self, payload: bytes, **optimistic: Any) -> None:
-        await self.coordinator.api.send(self._thermostat, payload)
-        if self._state:
-            self._state.update(optimistic)
-            self.coordinator.async_update_listeners()
-        self.hass.async_create_task(self._delayed_refresh())
-
-    async def _delayed_refresh(self) -> None:
-        await asyncio.sleep(REFRESH_DELAY)
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_command(self._thermostat, payload, **optimistic)
 
 
 def thermostats_with(coordinator: FerroliCoordinator, key: str) -> list[Thermostat]:

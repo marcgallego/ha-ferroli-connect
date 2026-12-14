@@ -153,6 +153,7 @@ def fake_api():
         api.boiler = boiler
         api.state = state
         api.push_cls = push
+        push.return_value.connected = False  # polling only, unless a test says otherwise
         yield api
 
 

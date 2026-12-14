@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from dataclasses import dataclass, field
 from datetime import timedelta
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -18,6 +20,13 @@ from .protocol import parse_boiler, parse_packet, parse_thermostat
 from .push import RECONNECT_AFTER_AUTH_FAILURE, FerroliPush
 
 _LOGGER = logging.getLogger(__name__)
+
+# The cloud needs a few seconds before it shows a command; without push updates,
+# read it again after this long.
+REFRESH_DELAY = 8
+# A value just sent is shown straight away and kept over older values still
+# reported by the cloud, until the thermostat confirms it or this many seconds pass.
+PENDING_TIMEOUT = 60
 
 
 @dataclass
@@ -42,6 +51,8 @@ class FerroliCoordinator(DataUpdateCoordinator[FerroliData]):
         self.api = api
         self.thermostats: dict[str, Thermostat] = {}
         self.push: FerroliPush | None = None
+        # (is boiler, thermostat uid or box slug) -> {key: (value sent, expiry)}
+        self._pending: dict[tuple[bool, str], dict[str, tuple[Any, float]]] = {}
         self._restarting = False
         # Home/Away assist, set up right after the coordinator
         self.presence = None
@@ -64,10 +75,14 @@ class FerroliCoordinator(DataUpdateCoordinator[FerroliData]):
                 self.thermostats = {t.unique_id: t for t in await self.api.get_thermostats()}
             data = FerroliData()
             for uid, t in self.thermostats.items():
-                data.thermostats[uid] = await self.api.get_thermostat_state(t)
+                data.thermostats[uid] = self._overlay(
+                    False, uid, await self.api.get_thermostat_state(t)
+                )
             for slug in self.boxes:
                 try:
-                    data.boilers[slug] = await self.api.get_boiler_state(slug)
+                    data.boilers[slug] = self._overlay(
+                        True, slug, await self.api.get_boiler_state(slug)
+                    )
                 except FerroliApiError as err:  # thermostat keeps working without boiler data
                     _LOGGER.debug("No boiler data for %s: %s", slug, err)
             return data
@@ -131,7 +146,9 @@ class FerroliCoordinator(DataUpdateCoordinator[FerroliData]):
             for uid, t in self.thermostats.items():
                 if t.device_code == device_code and t.sdid.lower() == ident:
                     old = self.data.thermostats.get(uid) or {}
-                    self.data.thermostats[uid] = parse_thermostat({**old.get("raw", {}), **fields})
+                    self.data.thermostats[uid] = self._overlay(
+                        False, uid, parse_thermostat({**old.get("raw", {}), **fields})
+                    )
                     break
             else:
                 return
@@ -140,7 +157,64 @@ class FerroliCoordinator(DataUpdateCoordinator[FerroliData]):
             if slug is None:
                 return
             old = self.data.boilers.get(slug) or {}
-            self.data.boilers[slug] = parse_boiler({**old.get("raw", {}), **fields})
+            self.data.boilers[slug] = self._overlay(
+                True, slug, parse_boiler({**old.get("raw", {}), **fields})
+            )
         else:
             return
         self.async_set_updated_data(self.data)
+
+    # ------------------------------------------------------------- commands
+    @property
+    def pushing(self) -> bool:
+        return self.push is not None and self.push.connected
+
+    async def async_command(
+        self, target: Thermostat, payload: bytes, *, boiler: bool = False, **optimistic: Any
+    ) -> None:
+        """Send a command, showing its result straight away.
+
+        The new values are shown before the command goes out (commands are spaced
+        a few seconds apart) and kept over older values the cloud may still
+        report, until the device confirms them.
+        """
+        key = target.box_slug if boiler else target.unique_id
+        states = (self.data.boilers if boiler else self.data.thermostats) if self.data else {}
+        state = states.get(key)
+        previous: dict[str, Any] = {}
+        if optimistic and state is not None:
+            previous = {k: state.get(k) for k in optimistic}
+            state.update(optimistic)
+            expiry = time.monotonic() + PENDING_TIMEOUT
+            pending = self._pending.setdefault((boiler, key), {})
+            pending.update({k: (v, expiry) for k, v in optimistic.items()})
+            self.async_update_listeners()
+        try:
+            await self.api.send(target, payload)
+        except Exception:
+            pending = self._pending.get((boiler, key), {})
+            for k in optimistic:
+                pending.pop(k, None)
+            if state is not None and previous:
+                state.update(previous)
+                self.async_update_listeners()
+            raise
+        if not self.pushing:
+            # Without push updates nothing tells us the device took it: read it back.
+            self.hass.async_create_task(self._delayed_refresh())
+
+    async def _delayed_refresh(self) -> None:
+        await asyncio.sleep(REFRESH_DELAY)
+        await self.async_request_refresh()
+
+    def _overlay(self, boiler: bool, key: str, state: dict) -> dict:
+        """Keep values just sent over older ones, until confirmed or expired."""
+        pending = self._pending.get((boiler, key))
+        if pending:
+            now = time.monotonic()
+            for k, (value, expiry) in list(pending.items()):
+                if now > expiry or state.get(k) == value:
+                    del pending[k]
+                else:
+                    state[k] = value
+        return state

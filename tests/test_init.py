@@ -33,7 +33,7 @@ CREDS = {CONF_USERNAME: "user@example.com", CONF_PASSWORD: "secret"}
 
 @pytest.fixture(autouse=True)
 def no_delay():
-    with patch("custom_components.ferroli_connect.climate.REFRESH_DELAY", 0):
+    with patch("custom_components.ferroli_connect.coordinator.REFRESH_DELAY", 0):
         yield
 
 
