@@ -33,9 +33,14 @@ async def async_setup_entry(
 
 
 class FerroliScheduleDay(FerroliThermostatEntity, TextEntity):
-    """'00:00 eco, 06:30 comfort, 08:30 frost, …' for one day."""
+    """'00:00 eco, 06:30 comfort, 08:30 frost, …' for one day.
+
+    The thermostat's own programme. Home Assistant runs the schedule instead, so
+    these are disabled by default (enable them to edit the programme anyway).
+    """
 
     _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
     _attr_icon = "mdi:calendar-clock"
     _attr_native_max = MAX_TEXT
 

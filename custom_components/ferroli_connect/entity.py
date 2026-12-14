@@ -8,9 +8,8 @@ from typing import Any
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from . import protocol
 from .api import Thermostat
-from .const import DOMAIN, MODE_AUTO
+from .const import DOMAIN
 from .coordinator import FerroliCoordinator
 
 # The cloud needs a few seconds before boiler_points reflects a command.
@@ -118,20 +117,3 @@ def thermostats_with(coordinator: FerroliCoordinator, key: str) -> list[Thermost
         for uid, t in coordinator.thermostats.items()
         if data and data.thermostats.get(uid, {}).get(key) is not None
     ]
-
-
-async def async_resume_schedule(entity) -> None:
-    """Back to the weekly schedule: auto mode, without a temporary change.
-
-    `entity` is any thermostat entity with `_thermostat`, `_state` and `_send`.
-    Leaving holiday mode also switches the holiday off (see protocol.set_mode).
-    """
-    state, sdid = entity._state, entity._thermostat.sdid
-    if state.get("mode") != MODE_AUTO:
-        holiday = state.get("holiday")
-        optimistic: dict[str, Any] = {"mode": MODE_AUTO}
-        if holiday and holiday.get("enabled"):
-            optimistic["holiday"] = {**holiday, "enabled": False}
-        await entity._send(protocol.set_mode(sdid, MODE_AUTO, holiday), **optimistic)
-    elif state.get("override"):
-        await entity._send(protocol.set_override_state(sdid, False), override=False)

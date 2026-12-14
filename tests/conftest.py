@@ -154,3 +154,21 @@ def fake_api():
         api.state = state
         api.push_cls = push
         yield api
+
+
+@pytest.fixture
+def programme_entities():
+    """Enable the thermostat-programme entities, disabled by default."""
+    with (
+        patch(
+            "custom_components.ferroli_connect.text.FerroliScheduleDay"
+            "._attr_entity_registry_enabled_default",
+            True,
+        ),
+        patch(
+            "custom_components.ferroli_connect.number.FerroliLevelTemp"
+            "._attr_entity_registry_enabled_default",
+            True,
+        ),
+    ):
+        yield

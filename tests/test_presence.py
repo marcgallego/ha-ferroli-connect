@@ -13,7 +13,6 @@ from homeassistant.components.climate import (
 from homeassistant.components.climate import DOMAIN as CLIMATE
 from homeassistant.const import ATTR_ENTITY_ID, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -255,71 +254,3 @@ async def test_heating_time_today(hass, fake_api, freezer):
     await coordinator.async_refresh()
     await hass.async_block_till_done()
     assert float(hass.states.get(HEATING_ID).state) == 0
-
-
-# ------------------------------------------------- temporary change / resume
-PRESET_TEMPORARY = "temporary"
-RESUME_ID = "button.sala_resume_schedule"
-
-
-async def test_temporary_preset_and_back_to_schedule(hass, fake_api):
-    fake_api.state["mode"] = MODE_AUTO
-    await _setup(hass, options={})
-    assert _preset(hass) == PRESET_NONE
-
-    # changing the temperature in auto is a temporary change
-    await hass.services.async_call(
-        CLIMATE, "set_temperature", {ATTR_ENTITY_ID: CLIMATE_ID, "temperature": 22}, blocking=True
-    )
-    assert fake_api.state["override"] is True
-    assert _preset(hass) == PRESET_TEMPORARY
-
-    # preset none cancels it
-    await hass.services.async_call(
-        CLIMATE,
-        SERVICE_SET_PRESET_MODE,
-        {ATTR_ENTITY_ID: CLIMATE_ID, ATTR_PRESET_MODE: PRESET_NONE},
-        blocking=True,
-    )
-    assert fake_api.state["override"] is False
-    assert fake_api.state["mode"] == MODE_AUTO
-    assert _preset(hass) == PRESET_NONE
-
-    # choosing temporary holds the current temperature
-    await hass.services.async_call(
-        CLIMATE,
-        SERVICE_SET_PRESET_MODE,
-        {ATTR_ENTITY_ID: CLIMATE_ID, ATTR_PRESET_MODE: PRESET_TEMPORARY},
-        blocking=True,
-    )
-    assert fake_api.state["override"] is True
-    assert _preset(hass) == PRESET_TEMPORARY
-
-    # the button does the same as preset none
-    await hass.services.async_call("button", "press", {ATTR_ENTITY_ID: RESUME_ID}, blocking=True)
-    assert fake_api.state["override"] is False
-
-    # pressing it again changes nothing
-    sent = fake_api.send.await_count
-    await hass.services.async_call("button", "press", {ATTR_ENTITY_ID: RESUME_ID}, blocking=True)
-    assert fake_api.send.await_count == sent
-
-
-async def test_resume_from_manual_and_holiday(hass, fake_api):
-    fake_api.state["holiday"] = {"end": 2000, "start": 1000, "enabled": True}
-    await _setup(hass, options={})
-    assert fake_api.state["mode"] == MODE_MANUAL
-    await hass.services.async_call("button", "press", {ATTR_ENTITY_ID: RESUME_ID}, blocking=True)
-    assert fake_api.state["mode"] == MODE_AUTO
-    assert fake_api.state["holiday"]["enabled"] is False
-
-
-async def test_temporary_preset_needs_auto(hass, fake_api):
-    await _setup(hass, options={})
-    with pytest.raises(ServiceValidationError):
-        await hass.services.async_call(
-            CLIMATE,
-            SERVICE_SET_PRESET_MODE,
-            {ATTR_ENTITY_ID: CLIMATE_ID, ATTR_PRESET_MODE: PRESET_TEMPORARY},
-            blocking=True,
-        )

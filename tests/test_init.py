@@ -138,7 +138,7 @@ async def test_state_auto_with_override(hass, fake_api):
     fake_api.state.update(mode=0, override=True, override_temp=19.5, target_temp=17.0)
     await _setup(hass)
     s = hass.states.get(ENTITY)
-    assert s.state == HVACMode.AUTO
+    assert s.state == HVACMode.HEAT  # the thermostat's own programme, set from the app
     assert s.attributes[ATTR_TEMPERATURE] == 19.5
 
 
@@ -157,11 +157,11 @@ async def test_state_off(hass, fake_api):
     assert s.attributes[ATTR_TEMPERATURE] == 12.0
 
 
-async def test_state_holiday_shown_as_auto(hass, fake_api):
+async def test_state_holiday_shown_as_heat(hass, fake_api):
     fake_api.state.update(mode=2)
     await _setup(hass)
     s = hass.states.get(ENTITY)
-    assert s.state == HVACMode.AUTO
+    assert s.state == HVACMode.HEAT
     assert s.attributes["ferroli_mode"] == "holiday"
 
 
@@ -190,35 +190,27 @@ async def test_set_temp_manual(hass, fake_api):
     assert hass.states.get(ENTITY).attributes[ATTR_TEMPERATURE] == 20.5  # optimistic
 
 
-async def test_set_temp_auto_enables_override(hass, fake_api):
-    fake_api.state.update(mode=0, override=False)
+@pytest.mark.parametrize("mode", [0, 4])
+async def test_set_temp_outside_manual_switches_to_manual(hass, fake_api, mode):
+    """From the thermostat's programme or off, a temperature means heat at it."""
+    fake_api.state.update(mode=mode, override=False)
     await _setup(hass)
     await _call(hass, SERVICE_SET_TEMPERATURE, **{ATTR_TEMPERATURE: 19.5})
-    sent = _sent(fake_api)
-    assert [p[22:] for p in sent] == [
-        protocol.set_override_state("0a1b2c3d", True)[22:],
-        protocol.set_override_temp("0a1b2c3d", 19.5)[22:],
+    assert [p[22:] for p in _sent(fake_api)] == [
+        protocol.set_mode("0a1b2c3d", 1)[22:],
+        protocol.set_manual_temp("0a1b2c3d", 19.5, True)[22:],
     ]
-    assert hass.states.get(ENTITY).attributes[ATTR_TEMPERATURE] == 19.5
+    s = hass.states.get(ENTITY)
+    assert s.state == HVACMode.HEAT
+    assert s.attributes[ATTR_TEMPERATURE] == 19.5
 
 
-async def test_set_temp_auto_override_already_on(hass, fake_api):
-    fake_api.state.update(mode=0, override=True, override_temp=20)
+async def test_only_heat_and_off(hass, fake_api):
     await _setup(hass)
-    await _call(hass, SERVICE_SET_TEMPERATURE, **{ATTR_TEMPERATURE: 18})
-    assert len(_sent(fake_api)) == 1
+    assert hass.states.get(ENTITY).attributes["hvac_modes"] == [HVACMode.HEAT, HVACMode.OFF]
 
 
-async def test_set_temp_off_sets_frost(hass, fake_api):
-    fake_api.state.update(mode=4)
-    await _setup(hass)
-    await _call(hass, SERVICE_SET_TEMPERATURE, **{ATTR_TEMPERATURE: 8})
-    assert _sent(fake_api)[0][22:] == protocol.set_frost_temp("0a1b2c3d", 8)[22:]
-
-
-@pytest.mark.parametrize(
-    ("hvac", "mode"), [(HVACMode.AUTO, 0), (HVACMode.HEAT, 1), (HVACMode.OFF, 4)]
-)
+@pytest.mark.parametrize(("hvac", "mode"), [(HVACMode.HEAT, 1), (HVACMode.OFF, 4)])
 async def test_set_hvac_mode(hass, fake_api, hvac, mode):
     await _setup(hass)
     await _call(hass, SERVICE_SET_HVAC_MODE, **{ATTR_HVAC_MODE: hvac})
@@ -232,7 +224,7 @@ async def test_turn_on_off(hass, fake_api):
     await _call(hass, SERVICE_TURN_ON)
     assert [p[22:] for p in _sent(fake_api)] == [
         protocol.set_mode("0a1b2c3d", 4)[22:],
-        protocol.set_mode("0a1b2c3d", 0)[22:],
+        protocol.set_mode("0a1b2c3d", 1)[22:],
     ]
 
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -43,8 +43,6 @@ class FerroliCoordinator(DataUpdateCoordinator[FerroliData]):
         self.thermostats: dict[str, Thermostat] = {}
         self.push: FerroliPush | None = None
         self._restarting = False
-        # Holiday end chosen in HA before holiday mode is switched on (thermostat uid -> date)
-        self.pending_holiday_end: dict[str, date] = {}
         # Home/Away assist, set up right after the coordinator
         self.presence = None
 

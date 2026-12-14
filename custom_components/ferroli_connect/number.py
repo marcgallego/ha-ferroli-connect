@@ -102,7 +102,9 @@ class FerroliNumber(FerroliBoilerEntity, NumberEntity):
 
 
 class FerroliLevelTemp(FerroliThermostatEntity, NumberEntity):
-    """Temperature used by one level of the weekly programme."""
+    """Temperature used by one level of the thermostat's own programme (disabled by default)."""
+
+    _attr_entity_registry_enabled_default = False
 
     _attr_device_class = NumberDeviceClass.TEMPERATURE
     _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS

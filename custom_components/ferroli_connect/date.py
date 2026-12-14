@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 from homeassistant.components.date import DateEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import protocol
@@ -29,7 +30,7 @@ def _epoch(day: date) -> int:
 
 
 class FerroliHolidayEnd(FerroliThermostatEntity, DateEntity):
-    """Last day of holiday mode. Choosing it before holiday mode just remembers it."""
+    """Holiday until this day. Choosing a date starts holiday mode (from tomorrow)."""
 
     _attr_icon = "mdi:bag-suitcase"
 
@@ -38,16 +39,19 @@ class FerroliHolidayEnd(FerroliThermostatEntity, DateEntity):
         holiday = self._state.get("holiday") or {}
         if self._state.get("mode") == MODE_HOLIDAY and holiday.get("end"):
             return datetime.fromtimestamp(holiday["end"], UTC).date()
-        return self.coordinator.pending_holiday_end.get(self._thermostat.unique_id)
+        return None
 
     async def async_set_value(self, value: date) -> None:
-        self.coordinator.pending_holiday_end[self._thermostat.unique_id] = value
-        if self._state.get("mode") != MODE_HOLIDAY:
-            self.async_write_ha_state()
-            return
-        # Same as the app's SetHolidayDate: start is always tomorrow.
-        start = _epoch(datetime.now(UTC).date() + timedelta(days=1))
-        holiday = {"end": _epoch(value), "start": start, "enabled": True}
-        await self._send(
-            protocol.set_holiday(self._thermostat.sdid, _epoch(value), start), holiday=holiday
-        )
+        # Same as the app: the holiday starts tomorrow, dates at UTC midnight.
+        tomorrow = datetime.now(UTC).date() + timedelta(days=1)
+        if value < tomorrow:
+            raise ServiceValidationError("The holiday must end tomorrow or later")
+        end, start = _epoch(value), _epoch(tomorrow)
+        holiday = {"end": end, "start": start, "enabled": True}
+        sdid = self._thermostat.sdid
+        if self._state.get("mode") == MODE_HOLIDAY:
+            await self._send(protocol.set_holiday(sdid, end, start), holiday=holiday)
+        else:
+            await self._send(
+                protocol.start_holiday(sdid, end, start), mode=MODE_HOLIDAY, holiday=holiday
+            )
