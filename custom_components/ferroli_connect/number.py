@@ -73,8 +73,12 @@ async def async_setup_entry(
     )
     if coordinator.scheduler is not None and coordinator.scheduler.has_schedule:
         async_add_entities(
-            FerroliScheduleComfort(coordinator, t, "schedule_comfort")
+            cls(coordinator, t, key)
             for t in coordinator.thermostats.values()
+            for cls, key in (
+                (FerroliScheduleComfort, "schedule_comfort"),
+                (FerroliScheduleNight, "schedule_night"),
+            )
         )
 
 
@@ -134,7 +138,7 @@ class FerroliLevelTemp(FerroliThermostatEntity, NumberEntity):
 
 
 class FerroliScheduleComfort(FerroliThermostatEntity, NumberEntity):
-    """Temperature inside the blocks of the Home Assistant schedule."""
+    """Day temperature: inside the blocks of the Home Assistant schedule."""
 
     _attr_device_class = NumberDeviceClass.TEMPERATURE
     _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
@@ -154,3 +158,16 @@ class FerroliScheduleComfort(FerroliThermostatEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         await self.coordinator.scheduler.async_set_comfort(self._thermostat.unique_id, value)
+
+
+class FerroliScheduleNight(FerroliScheduleComfort):
+    """Night temperature: outside the blocks of the Home Assistant schedule."""
+
+    _attr_icon = "mdi:weather-night"
+
+    @property
+    def native_value(self) -> float:
+        return self.coordinator.scheduler.night_temp(self._thermostat.unique_id)
+
+    async def async_set_native_value(self, value: float) -> None:
+        await self.coordinator.scheduler.async_set_night(self._thermostat.unique_id, value)

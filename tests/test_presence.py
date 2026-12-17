@@ -16,7 +16,6 @@ from pytest_homeassistant_custom_component.common import (
 
 from custom_components.ferroli_connect.const import (
     CONF_AWAY_DELAY,
-    CONF_NIGHT_TEMP,
     CONF_PRESENCE,
     DOMAIN,
     MODE_AUTO,
@@ -187,12 +186,12 @@ async def test_options_flow_reloads(hass, fake_api):
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_PRESENCE: ["person.anna"], CONF_NIGHT_TEMP: 16.5, CONF_AWAY_DELAY: 0},
+        {CONF_PRESENCE: ["person.anna"], CONF_AWAY_DELAY: 5},
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert hass.states.get(SWITCH_ID) is not None
-    assert entry.options[CONF_NIGHT_TEMP] == 16.5
+    assert entry.options[CONF_AWAY_DELAY] == 5
 
 
 async def test_token_update_does_not_reload(hass, fake_api):

@@ -25,7 +25,7 @@ from custom_components.ferroli_connect.const import (
 
 CLIMATE_ID = "climate.sala"
 SCHEDULE = "schedule.casa"
-COMFORT_ID = "number.sala_comfort_temperature"
+COMFORT_ID = "number.sala_day_temperature"
 RATE_ID = "sensor.sala_heat_up_rate"
 CREDS = {CONF_USERNAME: "user@example.com", CONF_PASSWORD: "secret"}
 OPTIONS = {CONF_SCHEDULE: SCHEDULE, CONF_NIGHT_TEMP: 16.0, CONF_AWAY_DELAY: 10}
