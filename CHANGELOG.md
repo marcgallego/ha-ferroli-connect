@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.11.0...v0.12.0) (2026-12-17)
+
+
+### Features
+
+* Day and night temperatures, block temperatures and waking up with phone alarms ([#28](https://github.com/marcgallego/ha-ferroli-connect/issues/28)) ([2de5cd2](https://github.com/marcgallego/ha-ferroli-connect/commit/2de5cd2dc8e357910f844a931e50a143476ddcd7))
+
 ## [0.11.0](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.10.0...v0.11.0) (2026-12-14)
 
 
