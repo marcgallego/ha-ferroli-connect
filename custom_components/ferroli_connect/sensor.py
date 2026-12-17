@@ -227,6 +227,7 @@ HEATING_STATES = {
     # state: icon
     "comfort": "mdi:sofa",
     "night": "mdi:weather-night",
+    "wake": "mdi:alarm",
     "manual": "mdi:hand-back-right",
     "away": "mdi:home-export-outline",
     "off": "mdi:power",
@@ -254,8 +255,8 @@ class FerroliHeatingState(FerroliThermostatEntity, SensorEntity):
         if scheduler is None or uid in scheduler.held:
             return "manual"
         phase = scheduler.phase.get(uid) if scheduler.is_active(uid) else None
-        if phase == "night":
-            return "night"
+        if phase in ("night", "wake"):
+            return phase
         if phase in ("comfort", "preheat"):
             return "comfort"  # warming up early for a block counts as the block
         return "manual"

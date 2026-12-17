@@ -52,7 +52,7 @@ Home Assistant runs the schedule, so the thermostat is kept in manual mode.
 | Heating time today (hours the thermostat asked for heat, from midnight) | sensor |
 | Home/Away assist (only when people are chosen, see below) | switch |
 | Comfort temperature, heat-up rate (only with a schedule, see below) | number / sensor |
-| Heating state: comfort (also while warming up for a block), night, set by hand, away or off | sensor |
+| Heating state: day (also while warming up for a block), night, waking up, set by hand, away or off | sensor |
 
 ### Schedule
 
@@ -61,8 +61,15 @@ Devices & services → Helpers → Create helper → Schedule*), a weekly grid w
 blocks. Then pick it in **Configure** on the integration, with the outside temperature
 (the Met.no weather entity, or any temperature sensor).
 
-- Inside a block: the *Comfort temperature* (an entity per thermostat, default 20.5 °C).
-  Outside (at night): the *night temperature* (default 17 °C, in **Configure**).
+- Inside a block: the *Day temperature* (an entity per thermostat, default 20.5 °C).
+  Outside (at night): the *Night temperature* (another entity, default 17 °C).
+- A block can have its own temperature: in the block's advanced settings, add
+  `temperature: 21` as additional data. Blocks without it use the day temperature.
+- **Waking up:** pick the phones' *Next alarm* sensors (Home Assistant app) in **Configure**.
+  At night, the house reaches the day temperature by the time the first alarm rings
+  (starting at least 30 minutes before, earlier when it takes longer to warm up), and stays
+  there for an hour after. Only alarms in the next 12 hours count; an alarm turned off
+  before it rings stops it. If the day block starts before the alarm, the schedule wins.
 - Heating starts early so it is warm when a block starts. How long the house takes to warm
   up is learned each time it heats up (*Heat-up rate*, starts at 1 °C/h) and corrected for
   the outside temperature: colder means earlier. At most 3 hours early.
@@ -70,12 +77,12 @@ blocks. Then pick it in **Configure** on the integration, with the outside tempe
   schedule, like a Nest.
 - Holiday and off (by hand or because nobody is home) win over the schedule; it only drives
   the thermostat in heat (manual) mode. Coming back home returns to what the schedule says.
-- The climate entity shows `schedule` (comfort, preheat or night) and `schedule_held`.
+- The climate entity shows `schedule` (comfort, preheat, wake or night) and `schedule_held`.
 
 ### Setting it up
 
 **Configure** opens already filled in with what was found: every person, the Met.no weather
-and the phones (for alerts) from the Home Assistant app.
+and the phones (for alerts and alarms) from the Home Assistant app.
 Check it and save. Only fields never set are suggested; one left empty stays empty.
 
 **Settings → Repairs** tells you what is missing for heating up before arriving, phone by

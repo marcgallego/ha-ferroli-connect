@@ -38,6 +38,8 @@ DEFAULT_AWAY_DELAY = 10  # minutes
 # Schedule run by Home Assistant (options): a schedule helper and the outside temperature
 CONF_SCHEDULE = "schedule_entity"
 CONF_OUTSIDE = "outside_entity"
+# Phone alarms (next alarm sensors): warm by the time they ring at night
+CONF_ALARMS = "alarm_entities"
 DEFAULT_COMFORT_TEMP = 20.5
 
 

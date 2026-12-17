@@ -76,8 +76,9 @@
       "heating_state": {
         "name": "Estat de la calefacció",
         "state": {
-          "comfort": "Confort",
+          "comfort": "Dia",
           "night": "Nit",
+          "wake": "Despertar",
           "manual": "Posada a mà",
           "away": "Fora de casa",
           "off": "Apagada"
@@ -115,7 +116,10 @@
         "name": "Temperatura antigel (T1)"
       },
       "schedule_comfort": {
-        "name": "Temperatura de confort"
+        "name": "Temperatura de dia"
+      },
+      "schedule_night": {
+        "name": "Temperatura de nit"
       }
     },
     "select": {
@@ -224,9 +228,9 @@
         "description": "Els camps que deixis buits no es fan servir.",
         "data": {
           "schedule_entity": "Programació",
+          "alarm_entities": "Despertadors",
           "outside_entity": "Temperatura exterior",
           "presence_entities": "Persones a seguir",
-          "night_temperature": "Temperatura de nit",
           "away_delay": "Espera abans d'apagar",
           "water_auto": "Aigua de la calefacció segons el temps",
           "water_min": "Aigua els dies suaus",
@@ -234,10 +238,10 @@
           "notify_services": "Envia els avisos a"
         },
         "data_description": {
-          "schedule_entity": "Les hores en què vols la casa calenta. Crea-la a Ajudants → Programació. Començarà a escalfar abans perquè a l'hora ja hi faci bo.",
+          "schedule_entity": "Quan vols la casa a la temperatura de dia; la resta és nit. Crea-la a Ajudants → Programació. Un bloc pot tenir la seva temperatura: a la configuració avançada del bloc, afegeix `temperature: 21`. Comença a escalfar abans perquè a l'hora ja hi faci bo.",
+          "alarm_entities": "La pròxima alarma dels mòbils. De nit, la casa és a la temperatura de dia quan sona la primera, i fins una hora després.",
           "outside_entity": "El temps de Met.no o un sensor de temperatura. Quan fa més fred, comença a escalfar abans.",
           "presence_entities": "Quan tots són fora, la calefacció s'apaga. Quan algú ve cap a casa, s'encén a temps perquè en arribar ja hi faci bo.",
-          "night_temperature": "Fora dels blocs de la programació.",
           "away_delay": "Temps que tothom ha d'estar fora abans d'apagar, perquè una sortida curta no canviï res.",
           "water_auto": "Home Assistant posa la temperatura de l'aigua de la caldera segons la temperatura de fora: més freda quan fa suau, perquè la caldera de condensació cremi menys gas. Si la casa no acaba d'escalfar-se, la puja a la dels dies freds fins que hi arriba.",
           "water_min": "A 16 °C o més a fora.",

@@ -2,12 +2,14 @@
 
 A schedule helper (the weekly grid) says when the house should be warm:
 
-- inside a block: the comfort temperature (a number entity per thermostat);
-- outside (at night): the night temperature.
+- inside a block: the day temperature (a number entity per thermostat), or the
+  block's own `temperature` (its additional data in the schedule helper);
+- outside (at night): the night temperature (another number entity).
 
-It starts heating early so the comfort temperature is reached when a block
-starts. How long that takes is learned from the room temperature while heating
-up, and adjusted for the outside temperature (met.no or any sensor).
+It starts heating early so the day temperature is reached when a block starts,
+and when a phone alarm rings at night (wake up). How long that takes is learned
+from the room temperature while heating up, and adjusted for the outside
+temperature (met.no or any sensor).
 
 A temperature set by hand (in Home Assistant, the app or on the thermostat)
 holds until the next change of the schedule. Holiday and off (also when nobody
@@ -30,6 +32,7 @@ from homeassistant.util import dt as dt_util
 
 from . import protocol
 from .const import (
+    CONF_ALARMS,
     CONF_NIGHT_TEMP,
     CONF_OUTSIDE,
     CONF_SCHEDULE,
@@ -54,8 +57,15 @@ LEARN_WEIGHT = 0.3
 # Our own commands can come back late from the cloud: not a change by hand.
 OWN_ECHO = timedelta(seconds=90)
 
-COMFORT, NIGHT, PREHEAT = "comfort", "night", "preheat"
-HEAT_PHASES = (COMFORT, PREHEAT)
+# Wake up: warm by the time a phone alarm rings, at least this long before, and for this long.
+WAKE_LEAD = timedelta(minutes=30)
+WAKE_FOR = timedelta(hours=1)
+WAKE_WITHIN = timedelta(hours=12)  # alarms further away are not for tonight
+BLOCK_TEMP = "temperature"  # additional data of a schedule block
+MIN_TEMP, MAX_TEMP = 5.0, 30.0
+
+COMFORT, NIGHT, PREHEAT, WAKE = "comfort", "night", "preheat", "wake"
+HEAT_PHASES = (COMFORT, PREHEAT, WAKE)
 
 
 @dataclass
@@ -74,10 +84,14 @@ class ScheduleManager:
         self.coordinator = coordinator
         self.schedule_entity: str | None = options.get(CONF_SCHEDULE)
         self.outside_entity: str | None = options.get(CONF_OUTSIDE)
-        self.night_temp: float = options.get(CONF_NIGHT_TEMP, DEFAULT_NIGHT_TEMP)
+        self.alarm_entities: list[str] = options.get(CONF_ALARMS, [])
+        # Options of older versions: only the first value of the night temperature.
+        self.default_night: float = options.get(CONF_NIGHT_TEMP, DEFAULT_NIGHT_TEMP)
         entry_id = coordinator.config_entry.entry_id
         self._store: Store[dict] = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}.schedule")
         self.comfort: dict[str, float] = {}
+        self.night: dict[str, float] = {}
+        self._wake_for: datetime | None = None  # the alarm being woken up for
         self.rate: dict[str, float] = {}  # learned heat-up rate, °C/h
         self.rate_outside: dict[str, float] = {}  # outside temperature it was learned at
         self.phase: dict[str, str] = {}
@@ -100,6 +114,9 @@ class ScheduleManager:
         """Read what was learned (before Home/Away assist starts, which asks us)."""
         stored = await self._store.async_load() or {}
         self.comfort = stored.get("comfort", {})
+        self.night = stored.get("night", {})
+        wake_for = stored.get("wake_for")
+        self._wake_for = dt_util.parse_datetime(wake_for) if wake_for else None
         self.rate = stored.get("rate", {})
         self.rate_outside = stored.get("rate_outside", {})
         self.held = set(stored.get("held", []))
@@ -110,7 +127,9 @@ class ScheduleManager:
         if not self.enabled:
             return
         self._unsubs += [
-            async_track_state_change_event(self.hass, [self.schedule_entity], self._changed),
+            async_track_state_change_event(
+                self.hass, [self.schedule_entity, *self.alarm_entities], self._changed
+            ),
             async_track_time_interval(self.hass, self._tick, TICK),
             self.coordinator.async_add_listener(self._coordinator_update),
         ]
@@ -126,6 +145,8 @@ class ScheduleManager:
         await self._store.async_save(
             {
                 "comfort": self.comfort,
+                "night": self.night,
+                "wake_for": self._wake_for.isoformat() if self._wake_for else None,
                 "rate": self.rate,
                 "rate_outside": self.rate_outside,
                 "held": sorted(self.held),
@@ -151,6 +172,36 @@ class ScheduleManager:
         self.comfort[uid] = temp
         await self._save()
         await self.async_apply()
+
+    def night_temp(self, uid: str) -> float:
+        return self.night.get(uid, self.default_night)
+
+    async def async_set_night(self, uid: str, temp: float) -> None:
+        self.night[uid] = temp
+        await self._save()
+        await self.async_apply()
+
+    def block_temp(self) -> float | None:
+        """The `temperature` of the schedule block running now, if it has one."""
+        state = self.hass.states.get(self.schedule_entity) if self.schedule_entity else None
+        if state is None or state.state != STATE_ON:
+            return None
+        try:
+            value = float(state.attributes[BLOCK_TEMP])
+        except (KeyError, TypeError, ValueError):
+            return None
+        return min(max(value, MIN_TEMP), MAX_TEMP)
+
+    def next_alarm(self) -> datetime | None:
+        """The earliest alarm of the chosen phones still to ring (within the next 12 h)."""
+        now = dt_util.utcnow()
+        alarms = []
+        for entity_id in self.alarm_entities:
+            state = self.hass.states.get(entity_id)
+            when = dt_util.parse_datetime(state.state) if state else None
+            if when is not None and now <= when <= now + WAKE_WITHIN:
+                alarms.append(when)
+        return min(alarms, default=None)
 
     def heat_rate(self, uid: str) -> float:
         return self.rate.get(uid, DEFAULT_RATE)
@@ -189,7 +240,7 @@ class ScheduleManager:
 
     def preheat_time(self, uid: str, room: float | None) -> timedelta:
         """How long it takes to reach comfort from `room`, at today's outside temperature."""
-        rise = self.comfort_temp(uid) - (room if room is not None else self.night_temp)
+        rise = self.comfort_temp(uid) - (room if room is not None else self.night_temp(uid))
         if rise <= 0:
             return timedelta(0)
         rate = self.heat_rate(uid)
@@ -210,7 +261,35 @@ class ScheduleManager:
         return "manual_temp" if self.coordinator.thermostats[uid].new_firmware else "comfort_temp"
 
     def wanted_phase(self, uid: str) -> str | None:
-        return self._schedule_phase(uid)
+        phase = self._schedule_phase(uid)
+        if phase == NIGHT and self._waking(uid):
+            return WAKE
+        return phase
+
+    def _waking(self, uid: str) -> bool:
+        """Warm by the time an alarm rings, and for a while after it rang."""
+        now = dt_util.utcnow()
+        if self._wake_for is not None and self._wake_for <= now < self._wake_for + WAKE_FOR:
+            return True
+        alarm = self.next_alarm()
+        if alarm is None:
+            return False
+        room = self._state(uid).get("current_temp")
+        return now >= alarm - max(self.preheat_time(uid, room), WAKE_LEAD)
+
+    def _follow_alarm(self) -> bool:
+        """Keep the alarm being woken up for: once it rang, its sensor moves to the next one.
+
+        Before it rings it follows the sensor, so an alarm turned off stops the wake up.
+        """
+        now, old = dt_util.utcnow(), self._wake_for
+        if old is not None and now >= old + WAKE_FOR:
+            self._wake_for = None
+        elif old is not None and now < old:
+            self._wake_for = None  # not rung yet: set again below if still waking
+        if self._wake_for is None and WAKE in self.phase.values():
+            self._wake_for = self.next_alarm()
+        return self._wake_for != old
 
     def _schedule_phase(self, uid: str | None) -> str | None:
         on = self._schedule_on()
@@ -228,7 +307,11 @@ class ScheduleManager:
         phase = self.phase.get(uid)
         if phase is None:
             return None
-        return self.night_temp if phase == NIGHT else self.comfort_temp(uid)
+        if phase == NIGHT:
+            return self.night_temp(uid)
+        if phase == COMFORT and (block := self.block_temp()) is not None:
+            return block
+        return self.comfort_temp(uid)
 
     def _in_charge(self, uid: str) -> bool:
         """The schedule drives this thermostat now (manual mode, not held)."""
@@ -287,6 +370,7 @@ class ScheduleManager:
         """Work out each thermostat's phase and send the temperature if needed."""
         if not self.enabled:
             return
+        changed = self._follow_alarm()
         for uid, t in self.coordinator.thermostats.items():
             phase, old = self.wanted_phase(uid), self.phase.get(uid)
             if phase != old:
@@ -312,6 +396,8 @@ class ScheduleManager:
             await self.coordinator.async_command(
                 t, protocol.set_manual_temp(t.sdid, target, t.new_firmware), **{key: target}
             )
+        if self._follow_alarm() or changed:
+            await self._save()
         self._notify()
 
     def _adopt(self, uid: str) -> None:

@@ -14,13 +14,14 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, UnitOfTemperature, UnitOfTime
 from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import FerroliApi, FerroliAuthError
 from .const import (
+    CONF_ALARMS,
     CONF_AWAY_DELAY,
-    CONF_NIGHT_TEMP,
     CONF_NOTIFY,
     CONF_OUTSIDE,
     CONF_PRESENCE,
@@ -30,7 +31,6 @@ from .const import (
     CONF_WATER_MAX,
     CONF_WATER_MIN,
     DEFAULT_AWAY_DELAY,
-    DEFAULT_NIGHT_TEMP,
     DEFAULT_WATER_MAX,
     DEFAULT_WATER_MIN,
     DOMAIN,
@@ -65,18 +65,12 @@ OPTIONS_SCHEMA = vol.Schema(
         vol.Optional(CONF_OUTSIDE): selector.EntitySelector(
             selector.EntitySelectorConfig(domain=["weather", "sensor"])
         ),
+        vol.Optional(CONF_ALARMS, default=[]): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain="sensor", device_class="timestamp", multiple=True)
+        ),
         vol.Optional(CONF_PRESENCE, default=[]): selector.EntitySelector(
             selector.EntitySelectorConfig(
                 domain=["person", "device_tracker", "binary_sensor"], multiple=True
-            )
-        ),
-        vol.Required(CONF_NIGHT_TEMP, default=DEFAULT_NIGHT_TEMP): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=5,
-                max=25,
-                step=0.5,
-                unit_of_measurement=UnitOfTemperature.CELSIUS,
-                mode=selector.NumberSelectorMode.BOX,
             )
         ),
         vol.Required(CONF_WATER_AUTO, default=False): selector.BooleanSelector(),
@@ -112,7 +106,7 @@ OPTIONS_SCHEMA = vol.Schema(
 
 
 def suggested_options(hass) -> dict[str, Any]:
-    """What can be filled in already: everyone, the weather forecast, the phones."""
+    """What can be filled in already: everyone, the weather forecast, the phones, alarms."""
     suggested: dict[str, Any] = {}
     if people := sorted(hass.states.async_entity_ids("person")):
         suggested[CONF_PRESENCE] = people
@@ -123,7 +117,22 @@ def suggested_options(hass) -> dict[str, Any]:
         )
     if phones := [s for s in _notify_services(hass) if s.startswith("notify.mobile_app_")]:
         suggested[CONF_NOTIFY] = phones
+    if alarms := _alarm_sensors(hass):
+        suggested[CONF_ALARMS] = alarms
     return suggested
+
+
+def _alarm_sensors(hass) -> list[str]:
+    """The phones' next alarm sensors (Home Assistant app), enabled."""
+    registry = er.async_get(hass)
+    return sorted(
+        e.entity_id
+        for e in registry.entities.values()
+        if e.platform == "mobile_app"
+        and e.domain == "sensor"
+        and e.unique_id.endswith("next_alarm")
+        and not e.disabled
+    )
 
 
 def _notify_services(hass) -> list[str]:
