@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.12.0...v0.12.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* night temperature from older versions kept when Configure is saved again ([#30](https://github.com/marcgallego/ha-ferroli-connect/issues/30)) ([ddeb52c](https://github.com/marcgallego/ha-ferroli-connect/commit/ddeb52c9c90d9cf1cfdc4b71c143b2e1fe4e5910))
+
 ## [0.12.0](https://github.com/marcgallego/ha-ferroli-connect/compare/v0.11.0...v0.12.0) (2026-12-17)
 
 
