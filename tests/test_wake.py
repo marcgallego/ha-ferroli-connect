@@ -94,6 +94,16 @@ async def test_day_and_night_temperatures(hass, fake_api):
     assert hass.states.get(STATE_ID).state == "night"
 
 
+async def test_night_temperature_kept_when_configure_is_saved_again(hass, fake_api):
+    _schedule(hass, on=False)
+    entry = await _setup(hass, options={CONF_SCHEDULE: SCHEDULE, CONF_NIGHT_TEMP: 16.0})
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(result["flow_id"], {CONF_SCHEDULE: SCHEDULE})
+    await hass.async_block_till_done()
+    assert CONF_NIGHT_TEMP not in entry.options
+    assert float(hass.states.get(NIGHT_ID).state) == 16.0
+
+
 async def test_a_block_with_its_own_temperature(hass, fake_api):
     _schedule(hass, on=False)
     await _setup(hass)

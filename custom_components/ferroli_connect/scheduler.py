@@ -126,6 +126,13 @@ class ScheduleManager:
     async def async_start(self) -> None:
         if not self.enabled:
             return
+        # The night temperature of older versions' Configure: keep it, as saving
+        # Configure again drops it from the options.
+        missing = [uid for uid in self.coordinator.thermostats if uid not in self.night]
+        for uid in missing:
+            self.night[uid] = self.default_night
+        if missing:
+            await self._save()
         self._unsubs += [
             async_track_state_change_event(
                 self.hass, [self.schedule_entity, *self.alarm_entities], self._changed
